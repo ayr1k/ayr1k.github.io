@@ -7,15 +7,16 @@
       "repository": "ayr1k/amber-launcher",
       "branch": "codex/1.8.0-launcher-rc",
       "baseSha": "e59afd712242f6dc0c2f9090851adce02954c9b8",
-      "sourceSha": "b7ec3846ff1029fcc49201c911481d9019c3649d",
+      "sourceSha": "d0be70bc85443ecfea36e6525ce508018ef76b78",
       "pr": "https://github.com/ayr1k/amber-launcher/pull/28"
     },
     "link": {
       "repository": "ayr1k/amberLink",
       "branch": "codex/1.8.0-link-rc",
       "baseSha": "213969d3aa371678fa89289783cde62bd97b5cc7",
-      "sourceSha": "d6548435850454ede3c8fd54d5e51e0c76cd3ebf",
-      "pr": "https://github.com/ayr1k/amberLink/pull/2"
+      "sourceSha": "68103b87dafbe3d92b3e5a36a3c583cbbb1a00bf",
+      "pr": "https://github.com/ayr1k/amberLink/pull/2",
+      "acceptanceSha": "e459ae1ad399439a76353b756c19b72e2c7d0f71"
     },
     "site": {
       "repository": "ayr1k/ayr1k.github.io",
@@ -28,51 +29,51 @@
   "assets": [
     {
       "repo": "link",
-      "sourceSha": "d6548435850454ede3c8fd54d5e51e0c76cd3ebf",
+      "sourceSha": "68103b87dafbe3d92b3e5a36a3c583cbbb1a00bf",
       "product": "Link Windows",
       "name": "AmberLink-1.8.0-rc.1-Setup-x64.exe",
       "bytes": 161770512,
-      "sha256": "f312c9c443ac4c00cf3ddda918277cd349d9fb82bc167e2faae3ce56c2dc4e15",
+      "sha256": "81c3ae82b59c3f8e16f3034caa7c502c35226ee433d9eb48c63c0007ff82f2dd",
       "artifact": "AmberLink-Windows-x64",
-      "archiveDigest": "sha256:fcd9d360975fccfd6e92b86b82178ba33ccd1b38923365074217d0a57a30d171",
-      "url": "https://github.com/ayr1k/amberLink/actions/runs/46748187569/artifacts/15541183396",
+      "archiveDigest": "sha256:8530aaee6ef338299e6df3bbe1bce6e9ae3c959991b6bef2ae0d88b952bc6f5e",
+      "url": "https://github.com/ayr1k/amberLink/actions/runs/46761913325/artifacts/15547304335",
       "authenticode": "NotSigned"
     },
     {
       "repo": "link",
-      "sourceSha": "d6548435850454ede3c8fd54d5e51e0c76cd3ebf",
+      "sourceSha": "68103b87dafbe3d92b3e5a36a3c583cbbb1a00bf",
       "product": "Link Android",
       "name": "android-debug.apk",
       "bytes": 2315342,
-      "sha256": "a1558cf55d92fdda42e22c1a1e5226b7068cd0eda43de9d8901f12b2d30c9929",
+      "sha256": "86e11052d3febb530b45210fc8bc1092654ff5fc048ffebb1d7a65c127908a23",
       "artifact": "AmberLink-Android-APK",
-      "archiveDigest": "sha256:b4c8133cd056c04e3ca115ea006b05ff6ca07173efe7cacc12388683f591c28a",
-      "url": "https://github.com/ayr1k/amberLink/actions/runs/46748187569/artifacts/15542265522",
-      "signerSha256": "4ad1f87beee63711a89006cca0f2d8eb2aeb1bbdab85f9b26bc08deeeb6d36ba",
+      "archiveDigest": "sha256:005bba6367c0ff6443959c4799002b22a0969b176e0571e5e345f624052a0022",
+      "url": "https://github.com/ayr1k/amberLink/actions/runs/46761913325/artifacts/15548128029",
+      "signerSha256": "01ab3a864f7eba18100046560b5597fb21752ecf62778ee1801d445260ed32b8",
       "applicationId": "io.github.ayr1k.amberlink.preview"
     },
     {
       "product": "AMBER",
       "repo": "launcher",
-      "sourceSha": "b7ec3846ff1029fcc49201c911481d9019c3649d",
+      "sourceSha": "d0be70bc85443ecfea36e6525ce508018ef76b78",
       "name": "AMBER-1.8.0-rc.1-Setup-x64.exe",
-      "bytes": 153923189,
-      "sha256": "1eaf793a2f494f1c177e92060b40dd519454514ce62e9c25d64d5324d98ffdd9",
-      "artifact": "pr-test-installers-b7ec3846ff1029fcc49201c911481d9019c3649d",
-      "archiveDigest": "sha256:9778b5459982e06e6824a2d6be7f6d8e39fb46b8d47455302113b5bbb3460b69",
-      "url": "https://github.com/ayr1k/amber-launcher/actions/runs/46754781855/artifacts/15543143469",
+      "bytes": 153923490,
+      "sha256": "3eae84f3afd9d3a5efa5366a7369d4e94005ab1d5b1774a8cb4a227eb010df2c",
+      "artifact": "pr-test-installers-d0be70bc85443ecfea36e6525ce508018ef76b78",
+      "archiveDigest": "sha256:aeafaac5d2122845ba87390466181d290921271a6169b8408f7836e622f74325",
+      "url": "https://github.com/ayr1k/amber-launcher/actions/runs/46763668923/artifacts/15548699580",
       "authenticode": "NotSigned"
     },
     {
       "product": "AmberE",
       "repo": "launcher",
-      "sourceSha": "b7ec3846ff1029fcc49201c911481d9019c3649d",
+      "sourceSha": "d0be70bc85443ecfea36e6525ce508018ef76b78",
       "name": "AmberE-1.8.0-rc.1-Setup-x64.exe",
-      "bytes": 153917424,
-      "sha256": "965d6227d63ac7e8572bcde3af9ec51bf884df20959e9e80b7d9e6021ba5928d",
-      "artifact": "pr-test-installers-b7ec3846ff1029fcc49201c911481d9019c3649d",
-      "archiveDigest": "sha256:9778b5459982e06e6824a2d6be7f6d8e39fb46b8d47455302113b5bbb3460b69",
-      "url": "https://github.com/ayr1k/amber-launcher/actions/runs/46754781855/artifacts/15543143469",
+      "bytes": 153917894,
+      "sha256": "682d8eb55d361f75c26e52720658ecda89fd9b454f05bf0689fea01bc077e018",
+      "artifact": "pr-test-installers-d0be70bc85443ecfea36e6525ce508018ef76b78",
+      "archiveDigest": "sha256:aeafaac5d2122845ba87390466181d290921271a6169b8408f7836e622f74325",
+      "url": "https://github.com/ayr1k/amber-launcher/actions/runs/46763668923/artifacts/15548699580",
       "authenticode": "NotSigned"
     }
   ],
@@ -105,10 +106,10 @@
     "scope": "User-held preview distribution only; matching certificate verified against installed-preview reference. CI archive contains separate ephemeral debug signer."
   },
   "evidence": {
-    "windowsActions": "https://github.com/ayr1k/amber-launcher/actions/runs/46754781855",
-    "launcherRegression": "https://github.com/ayr1k/amber-launcher/actions/runs/46754782088",
-    "androidActions": "https://github.com/ayr1k/amberLink/actions/runs/46748187569",
-    "androidScreenshots": "https://github.com/ayr1k/amberLink/actions/runs/46748187569/artifacts/15542451012",
+    "windowsActions": "https://github.com/ayr1k/amber-launcher/actions/runs/46763668923",
+    "launcherRegression": "https://github.com/ayr1k/amber-launcher/actions/runs/46763668906",
+    "androidActions": "https://github.com/ayr1k/amberLink/actions/runs/46761913325",
+    "androidScreenshots": "https://github.com/ayr1k/amberLink/actions/runs/46761913325/artifacts/15548208744",
     "websiteActions": "https://github.com/ayr1k/ayr1k.github.io/actions/runs/46755231231",
     "websiteStatic": "https://github.com/ayr1k/ayr1k.github.io/actions/runs/46755231187",
     "siteFixture": "Mocked release/mirror, 320x740 and 390x844 at 130% plus 1280x800, English and Chinese, both hostnames. No production requests or deployment.",
@@ -138,6 +139,14 @@
       "archive": "https://github.com/ayr1k/ayr1k.github.io/actions/runs/46757833792/artifacts/15545971933",
       "archiveDigest": "sha256:2d0c53dbf44363c1b9abd566bc02c8174936ee180339aadb6e059697ab43d90b",
       "file": "retention-disk-result.json"
+    },
+    "nativeWindowsInstaller": {
+      "report": "windows-installer.md",
+      "workflow": "https://github.com/ayr1k/amberLink/actions/runs/46766015600/job/143066787062",
+      "archive": "https://github.com/ayr1k/amberLink/actions/runs/46766015600/artifacts/15550847515",
+      "archiveDigest": "sha256:29062ec49429fc0dd9693d75744273e246d670e157fc556c83b2c43159fe5f30",
+      "localWindows": "Read-only uninstall/package inspection and actual EXE picker. AMBER 1.8.0-rc.1 and AmberE 1.2.0.",
+      "hostedWindows": "Both single editions and both requesting editions in coexistence. Real native Open dialogs, locked EXEs, custom paths, completed installation and generated pairing offer. Official 1.7.12 mixed with RC; missing and mismatched identity rejected."
     }
   },
   "unverified": [
@@ -172,7 +181,15 @@
         1200,
         800
       ],
-      "sha256": "bacd8f2071d95b018da5ae6edfafce0d148ae86ca1c7d9034b325f3f5c950856"
+      "sha256": "e6da70bb88f16c5b6205412c796206b4b172237dcb8ea5c2bd1c7b9ae13d033c"
+    },
+    {
+      "name": "AMBER-uninstalled-en-US.png",
+      "pixels": [
+        1200,
+        800
+      ],
+      "sha256": "0e8b8f1a1c7973e982d897839e4fb7542cd9002d3c2975627eb2567669b5aad0"
     },
     {
       "name": "AMBER-zh-CN-860x760-settings.png",
@@ -180,7 +197,7 @@
         860,
         760
       ],
-      "sha256": "c0b81afee2907c7089c119b60ad66df9182ed88fc1cf52f4a6da41fa42676575"
+      "sha256": "87b99a587d9ce85def330164d5598d473aed4adbeb24f85ae04cdc82694d0ade"
     },
     {
       "name": "AmberE-en-US-860x760-revoked.png",
@@ -188,7 +205,7 @@
         860,
         760
       ],
-      "sha256": "c597ad97811b8792c1bdd3e7e5f9cf66bb3de1aa1b704ee554ac65824c039d83"
+      "sha256": "b4f4f47784c7c02360b962595e0af36025b3dadd04111715840fdc42d8df0890"
     },
     {
       "name": "AmberE-zh-CN-1200x800-pairing.png",
@@ -196,7 +213,7 @@
         1200,
         800
       ],
-      "sha256": "4b0b0540157b29dd3791e75d214f08edb6e577ea545a2d13fd4627a0b016c7a5"
+      "sha256": "3eb2b9b0deecdef84cf964cd9d4c5ca06adc0dc1b8ee2dc83d6102a0000deff7"
     },
     {
       "name": "android-640x1440.png",
@@ -221,6 +238,54 @@
         1440
       ],
       "sha256": "cf703148944d173b29c325b7cb90d488cd466038c989f1f752f42bbaa89d11e8"
+    },
+    {
+      "name": "dual-amber-after.png",
+      "pixels": [
+        1024,
+        720
+      ],
+      "sha256": "a0fd3f8a4d71e3c20ecf098ad087b986cf8e5e32f918ab28305ad74a1ea8e27f"
+    },
+    {
+      "name": "dual-amber-before.png",
+      "pixels": [
+        1024,
+        720
+      ],
+      "sha256": "b34222420b35f8546c838f465f207983774e07f3f6c367f3bd1b2639360edb8a"
+    },
+    {
+      "name": "local-amber.png",
+      "pixels": [
+        476,
+        289
+      ],
+      "sha256": "61b3bc4b108a29cab9cd3ffa4ce9dbfc613b986513acda8eeda4a0daf63925a1"
+    },
+    {
+      "name": "local-ambere.png",
+      "pixels": [
+        476,
+        289
+      ],
+      "sha256": "9baaca41a96b27783bebe06571137b65df9b4624d08b3637091ec3971c7a2e7e"
+    },
+    {
+      "name": "local-standalone.png",
+      "pixels": [
+        476,
+        289
+      ],
+      "sha256": "37266968761b6f6029fe6dd7fd6398c95cfba5524c4df3d2a48deabd73202f35"
+    },
+    {
+      "name": "single-ambere-after.png",
+      "pixels": [
+        1024,
+        720
+      ],
+      "sha256": "1c4c0b5e1b17a5766cb04281f9f9a9eddbd1fe67509b5b15748a09933aacf201"
     },
     {
       "name": "web-en-390x844.png",
