@@ -191,3 +191,6 @@ Paired stable downloads and bilingual notes for community plugin preview and SDK
 ## 1.7.12 publication
 
 Paired stable downloads and bilingual notes for SDK 1.1 notes and launcher-side compatibility.
+
+## Release operations
+See [three-repository release SOP](ops/RELEASE-SOP.md). The release verifier never deploys the site.

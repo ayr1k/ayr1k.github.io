@@ -1,0 +1,52 @@
+# AMBER 1.8.0 发布操作手册 / Release runbook
+
+范围：本手册及新增入口只构建和验证，均不上传 Release、不打标签、不部署、不改可见性。正式发布仍需 Yuki 指定版本、验收 PR 与明确发行许可；官网合并和首次清理启用分别受审批约束。
+
+## 日常最短路径 / Short path
+
+1. 收到版本和验收 PR 后，记录三仓获批固定提交。干净检出为 launcher、link、site；核对合并树与验收树差异。若版本变化，先准备版本提交再验收，禁止重命名 RC 充当正式包。
+2. Link 运行 `.github/workflows/release-verify.yml`，source_sha 必须等于所选工作流提交。先用 verification 模式；正式环境配置完毕后用 stable 模式。两者都只交 Actions artifact。
+3. launcher 运行 `.github/workflows/release-verify.yml`，同样固定 source_sha。public_channel=false 验证本地通道，true 使用受保护 amber-release-build 环境中的既有 AMBER_CURSEFORGE_API_KEY，构建全部平台和源码归档；不发布。
+4. 下载产物，在独立 release-lock.json 填入三仓 SHA、版本、mode、预期公开 Android 证书 SHA-256、已有验收证据和未测事实。不得从待验证 APK 自动取指纹作为信任来源。
+5. 在 site 执行：
+   `python release/tools/verify_release.py create --lock ../release-lock.json --checkouts .. --launcher-assets LAUNCHER_ASSETS --link-assets LINK_ASSETS --manifest ../release-manifest.json`
+   复验把 create 改为 verify。需要 Python 3.11+、git、apksigner、apkanalyzer。稳定模式必须有双版所有平台、public 通道、来源、源码、签名及完整兼容信息；缺件即失败。已有同版本清单内容不同则停止，不覆盖。
+6. 交付不可变清单摘要、实际日志、双语说明及明确未测项，等待正式发行许可。真机仅记录 Yuki 明确报告的事实，不推断设备、游戏版本或迁移覆盖范围。
+
+## 已实现入口 / Implemented entry points
+
+- launcher: `pnpm release:verify-build --source-sha SHA`，默认全部平台、本地通道；`--windows-only` 只用于开发验证，不满足正式总清单。通过 `--public` 使用受保护的公开通道构建配置。直接用 node 时传 `--pnpm ABSOLUTE_PNPM_CJS`。验证空工作树，运行回归、构建、发行检查和冒烟，输出 build-inventory.json、源码归档、校验值及现有来源 sidecar。所有打包器均 publish:never。
+- Link: release.json 是版本、versionCode、ID 和兼容信息源；Windows csproj 的版本由来源检查及 PE 实测交叉核对。工作流构建游戏适配器、.NET 8 Windows EXE 和 Android release APK。
+- `python tools/stable_release.py windows-record --source-sha SHA --exe EXE --assets DIR`：在 Windows 测量 EXE 版本、Authenticode 状态与摘要。NotSigned 会如实记录，不能声称已签名。
+- `python tools/stable_release.py create|verify --source-sha SHA --assets DIR --mode stable --certificate-sha256 EXPECTED_PUBLIC_FINGERPRINT`：验证来源、Windows 记录、APK 实际签名、非 debuggable、ID、版本及字节，生成/复验 compatibility.json 和 SHA256SUMS.txt。保留兼容 schema 1 并新增来源/身份信息。
+- `tools/verification_signing.py`：只生成两天有效的临时测试证书，ID 为 io.github.ayr1k.amberlink.validation，包名包含 Verification，清单 channel=verification；临时 keystore 退出时删除。它不能通过 stable 校验。
+- site: `release/tools/verify_release.py` 验证三仓锁定提交、全部启动器产物和 Link 清单。旧 `release/1.8.0/verify.py` 仍专门验证历史 RC，不冒充正式验证器。
+
+## 维护者唯一技术配置 / Maintainer-only signing setup
+
+维护者在 GitHub 配置受保护的 amberlink-production environment：要求审阅批准、限制受信任分支、禁止管理员绕过；计划不支持这些保护时不得用普通环境代替。给专用隔离 Linux runner 标签 amberlink-signing，安装 Git/Python/Java/Android SDK 35，ANDROID_HOME 有效；不得让不受信任 PR 在此 runner 执行。
+
+长期 keystore 由维护者安全放置在专用 runner，工具只将路径交给 apksigner，不读取、输出或上传密钥字节。环境变量：
+- vars: AMBERLINK_PROTECTED_SIGNING=approved、AMBERLINK_KEYSTORE_PATH、AMBERLINK_KEY_ALIAS、AMBERLINK_CERT_SHA256（预期公开证书指纹）。
+- protected secrets: AMBERLINK_STORE_PASSWORD、AMBERLINK_KEY_PASSWORD。密码通过 apksigner 的 env: 引用，不作为命令行值或日志输出。
+- 正式 ID io.github.ayr1k.amberlink；预览 ID .preview；验证 ID .validation。正式版与预览并存，重新配对；Android 不会自动迁移不同包名私有数据，保留预览直至核对完成。
+
+准备分支的代码仍需正常审阅/批准后进入受信任 CI。环境配置与代码批准不是正式发行许可。当前任务不要求提供任何明文生产凭据。
+
+## 历史审计 / Disclosure audit
+
+Link 的 docs/PUBLIC-DISCLOSURE.md 和 tools/audit_history.py 给出完整可达历史获取、ref 对照、脱敏扫描、二进制和第三方权利检查。记录 PR/issue/附件/Actions/Release/wiki/LFS 的独立范围。模式无命中不等于完整审计通过；没有 LICENSE 或缺失来源授权要在公开前处置，不擅自替作者选择许可。仓库公开仍需 Yuki 单独确认。
+
+## 获批后的顺序 / After release approval
+
+先确认 Link 公开前审计与公开许可，发布已验证 EXE、正式签名 APK、compatibility.json、SHA256SUMS.txt；匿名重新下载验证摘要、签名及兼容。Link 完整可下载后才发布 AMBER 与 AmberE 全平台正式包、源码和双语说明。
+随后取得官网单独上线许可，合并官网并核对实际合并树，使用仓库原有部署机制；分别检查 Pages、正式域名、镜像 APK/EXE/摘要和手机扫码路径。镜像未就绪时保留可信 GitHub 原源并报告。
+最后按 ops/RETENTION.md 做首次生产 status 和 cleanup-preview，核对每产品最近五个已验证正式版、线上/回滚/索引/同步保护、24 小时隔离和可验证恢复源。Yuki 一次确认后 cleanup-enable；之后规则内无需逐次审批。
+
+## 重试与恢复 / Recovery
+
+记录每阶段来源和摘要；中断后先查目标实际状态，再重试。相同版本相同摘要视为已完成，不同摘要立即停止；不覆盖、不强推。
+发布前失败仅影响隔离目录。启动器回退用前一经验证版本及配置备份，可用 --no-plugins 安全启动；Android 受 versionCode 降级限制，保留预览和数据，不通过卸载强行迁移。
+官网使用 current/previous 回滚机制，并核对跟踪 main 的 timer，避免自动重新部署故障版本。镜像用 cleanup-disable 暂停，cleanup-restore PRODUCT VERSION 恢复并保护；保留 2 GiB 预留，不足则安全阻塞并待下次重试。不得删除 GitHub 原始 Release、历史下载、构建物或回滚目录。
+
+English: Use immutable reviewed commits and verify-only workflows. Verification APKs have a separate ID and disposable certificate. Stable signing requires the maintainer-controlled protected environment and dedicated runner; no production key is requested in chat. The aggregate verifier binds source, assets, compatibility and measured APK identity. Publication, website cutover and first cleanup enablement retain their separate approvals. Inspect destination state before retry; conflicting same-version bytes stop the operation.
