@@ -71,6 +71,44 @@ class RetentionTest(unittest.TestCase):
         retention.restore(self.e,'AMBER','1.0.1')
         sync.inventory(src,record['release'])
         self.assertNotIn(self.ident,self.run_gc()['candidates'])
+    def test_link_purge_restart_releases_allocated_blocks(self):
+        import hashlib
+        import shutil
+        for i in range(1,7):
+            rel=self.api.add('AmberLink','2.0.'+str(i))
+            if i==1:
+                # Large enough for a measurable filesystem allocation, outside all site trees.
+                apk=next(a for a in rel['assets'] if a['name'].endswith('.apk'))
+                body=b'Link RC temporary fixture'*180000
+                old=apk['digest'].split(':')[1]
+                new=hashlib.sha256(body).hexdigest()
+                apk.update(digest='sha256:'+new,size=len(body))
+                self.api.payloads[apk['browser_download_url']]=body
+                sums=next(a for a in rel['assets'] if a['name']=='SHA256SUMS.txt')
+                text=self.api.payloads[sums['browser_download_url']].replace(old.encode(),new.encode())
+                self.api.payloads[sums['browser_download_url']]=text
+                sums.update(digest='sha256:'+hashlib.sha256(text).hexdigest(),size=len(text))
+            self.e.sync_release('AmberLink',rel)
+        self.e.manifest()
+        retention.policy(self.e,True)
+        self.run_gc()
+        self.run_gc()
+        row=self.e.state['records']['AmberLink/2.0.1']
+        folder=retention.target(self.e,row)
+        allocated=sum(getattr(f.stat(),'st_blocks',0)*512 for f in folder.iterdir())
+        if allocated:self.assertGreater(allocated,4*1024*1024)
+        # Simulate termination between two approved unlinks after the holding period.
+        self.now+=86401
+        row['status']='gc-purging'
+        self.e.save()
+        (folder/'_release.json').unlink()
+        self.e=sync.Engine(self.cfg,self.api)
+        before=shutil.disk_usage(self.root).free
+        self.run_gc();self.run_gc()
+        self.assertFalse(folder.exists())
+        self.assertEqual(self.e.state['records']['AmberLink/2.0.1']['status'],'gc-released')
+        print('LINK_TEMP_RECLAIM',{'allocatedBefore':allocated,'allocatedAfter':0,
+              'filesystemFreeDelta':shutil.disk_usage(self.root).free-before})
     def test_unsafe_path_does_not_delete_and_interrupted_move_recovers(self):
         retention.policy(self.e,True)
         self.run_gc()
