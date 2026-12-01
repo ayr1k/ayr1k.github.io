@@ -9,6 +9,31 @@ permissions:
   contents: read
 
 jobs:
+  retention-disk:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Exercise the timer on a disposable bounded ext4 filesystem
+        shell: bash
+        run: |
+          set -euo pipefail
+          image=$(mktemp "$RUNNER_TEMP/amber-retention.XXXXXX")
+          disk=$(mktemp -d "$RUNNER_TEMP/amber-volume.XXXXXX")
+          truncate -s 2368M "$image"
+          mkfs.ext4 -q -m 0 -F "$image"
+          sudo mount -o loop,nodev,nosuid,noexec "$image" "$disk"
+          trap 'sudo umount "$disk"' EXIT
+          sudo chown "$(id -u):$(id -g)" "$disk"
+          python3 ops/tests/validate_retention_disk.py "$disk" "$RUNNER_TEMP/retention-disk.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: retention-disk-evidence
+          path: ${{ runner.temp }}/retention-disk.json
+          if-no-files-found: error
   sandbox:
     runs-on: ubuntu-24.04
     timeout-minutes: 25

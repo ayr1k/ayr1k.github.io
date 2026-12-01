@@ -41,6 +41,14 @@ class SyncError(Exception):
     """Messages are fixed operational codes: no server response or signed URL."""
 
 
+class InsufficientSpace(SyncError):
+    def __init__(self, available, reserve, required):
+        super().__init__("INSUFFICIENT_DISK_SPACE")
+        self.space = {"available_bytes": available, "reserve_bytes": reserve,
+                      "recovery_bytes": required, "required_free_bytes": reserve + required,
+                      "additional_bytes": max(0, reserve + required - available)}
+
+
 def require(condition, message):
     if not condition:
         raise SyncError(message)
@@ -401,8 +409,10 @@ class Engine:
         atomic_json(self.state_path, self.state)
 
     def space(self, required):
-        require(shutil.disk_usage(self.root).free >= required + self.config.get("reserve_bytes", 2 * 1024 ** 3),
-                "INSUFFICIENT_DISK_SPACE")
+        available = shutil.disk_usage(self.root).free
+        reserve = self.config.get("reserve_bytes", 2 * 1024 ** 3)
+        if available < required + reserve:
+            raise InsufficientSpace(available, reserve, required)
 
     def activation(self):
         receipt = Path(self.config["activation_receipt"])
@@ -653,12 +663,21 @@ class Engine:
         try:
             if previous_refs is None:
                 previous_refs=set(self.state["records"])
-            status["cleanup_plan"] = scheduled(self, status, previous_refs=previous_refs)
+            report = scheduled(self, status, previous_refs=previous_refs)
+            status["cleanup_plan"] = report["id"]
+            cleanup = {"ok": report["outcome"] != "blocked", "outcome": report["outcome"],
+                       "mode": report["mode"], "plan": report["id"]}
+            if "skip" in report:
+                cleanup["code"] = report["skip"]
+            for field in ("space", "remediation", "retry"):
+                if field in report:
+                    cleanup[field] = report[field]
+            status["components"]["cleanup"] = cleanup
         except (SyncError, OSError, ValueError, KeyError, TypeError) as exc:
             status["components"]["cleanup"] = {"ok": False, "code":
                 str(exc) if isinstance(exc, SyncError) else type(exc).__name__}
         for component, value in status["components"].items():
-            value["last_success"] = status["checked_at"] if value["ok"] else \
+            value["last_success"] = status["checked_at"] if value["ok"] and value.get("outcome") != "skipped" else \
                 old.get("components", {}).get(component, {}).get("last_success")
         atomic_json(self.private / "status.json", status)
         log("run_complete", **status)

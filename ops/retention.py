@@ -1,4 +1,5 @@
 """Scheduled retention for managed Release mirrors. Caller holds private/run.lock."""
+import errno
 import json
 import os
 import re
@@ -6,7 +7,7 @@ import tempfile
 import time
 import uuid
 from pathlib import Path
-from amber_sync import (PRODUCTS, SyncError, atomic_json, checksum_text, confined,
+from amber_sync import (PRODUCTS, InsufficientSpace, SyncError, atomic_json, checksum_text, confined,
                         digest, inventory, key, log, release_record, require, sync_dir)
 from site_builder import active_pair, deployment
 
@@ -164,7 +165,14 @@ def scheduled(engine,status,dry=False,previous_refs=()):
             if row['status']=='ready':verified_tree(public(engine,row),row['release'])
             report['candidates'].append(ident)
             eligible.append((ident,row))
-        for ident,row in eligible[:BATCH]:
+        batch=eligible[:BATCH]
+        if batch:
+            require(engine.private.stat().st_dev==engine.root.stat().st_dev==confined(engine.root,'public/mirror').stat().st_dev,
+                    'RECOVERY_VOLUME_MISMATCH')
+            # Recovery copies run sequentially. Check the largest before moving any member.
+            required=max(sum(a['size'] for a in row['release']['files'].values()) for _,row in batch)
+            engine.space(required)
+        for ident,row in batch:
             if report['mode']=='preview':
                 with tempfile.TemporaryDirectory(dir=engine.private) as work:recovery(engine,row,Path(work))
                 action,size='verified-preview',0
@@ -173,9 +181,21 @@ def scheduled(engine,status,dry=False,previous_refs=()):
             report['actions'].append({'id':ident,'action':action,'bytes':size})
     except (OSError,ValueError,KeyError,TypeError,SyncError) as exc:
         report['skip']=str(exc) if isinstance(exc,SyncError) else type(exc).__name__
+        if isinstance(exc,InsufficientSpace):
+            report['space']=exc.space
+        elif isinstance(exc,OSError) and exc.errno in (errno.ENOSPC,getattr(errno,'EDQUOT',-1)):
+            report['skip']='INSUFFICIENT_DISK_SPACE'
+        if report['skip']=='INSUFFICIENT_DISK_SPACE':
+            report['remediation']='扩充同步卷或释放其他已确认可回收的空间，保留恢复副本所需容量及配置的预留空间。 / Increase free space on the sync volume for the recovery copy and configured reserve.'
+            report['retry']='next_scheduled_run'
+        expected=('SYNC_INCOMPLETE','SITE_STATE_INCOMPLETE','SYNC_IN_PROGRESS','INCOMPLETE_STATE')
+        report['outcome']='skipped' if report['skip'] in expected else 'blocked'
+    else:
+        report['outcome']=('no_candidates' if not eligible else
+                           'previewed' if report['mode']=='preview' else 'processed')
     atomic_json(engine.private/'plans'/(plan_id+'.json'),report)
     log('scheduled_retention',**report)
-    return plan_id
+    return report
 
 def restore(engine,product,version):
     require(product in PRODUCTS,'UNKNOWN_PRODUCT')

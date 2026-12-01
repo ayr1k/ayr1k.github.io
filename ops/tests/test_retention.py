@@ -28,7 +28,7 @@ class RetentionTest(unittest.TestCase):
         self.now=1700000000
     def run_gc(self,**kwargs):
         with patch('retention.active_pair',return_value=('a'*40,'b'*40)),patch('retention.deployment',return_value=(self.pages,{})),patch('retention.time.time',return_value=self.now):
-            uid=retention.scheduled(self.e,self.status,**kwargs)
+            uid=retention.scheduled(self.e,self.status,**kwargs)['id']
         return json.loads((self.e.private/'plans'/(uid+'.json')).read_text())
     def test_preview_failure_references_and_disk_reclamation(self):
         row=self.e.state['records'][self.ident]
