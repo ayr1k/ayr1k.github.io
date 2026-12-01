@@ -25,3 +25,4 @@ h1,h2{text-wrap:balance}html[lang=en] .prepare h2{white-space:normal}
 .theme-resources>a:hover{text-decoration:underline}.theme-guide-link{display:flex;margin:0 0 28px}
 .download-links{flex-wrap:wrap}.feature-links>a>svg{flex-shrink:0}
 @media(max-width:680px){.theme-downloads{align-items:stretch;flex-direction:column}.theme-downloads .button{justify-content:center}.theme-resources h2{font-size:24px}}
+.link-release{overflow-wrap:anywhere}.link-artifacts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr));gap:1.25rem;align-items:start}.link-artifact{border-top:1px solid currentColor;padding-block:1rem}.link-artifact a,.link-artifact button{display:inline-flex;min-height:44px;align-items:center;margin-inline-end:1rem}.link-release button{min-height:44px}.link-release details{margin-block:1rem}

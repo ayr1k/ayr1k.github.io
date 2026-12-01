@@ -23,7 +23,7 @@ import urllib.parse
 import urllib.request
 import uuid
 
-PRODUCTS = {"AMBER": "ayr1k/amber-launcher", "AmberE": "ayr1k/AmberE"}
+PRODUCTS = {"AMBER": "ayr1k/amber-launcher", "AmberE": "ayr1k/AmberE", "AmberLink": "ayr1k/amberLink"}
 WEBSITE = "ayr1k/ayr1k.github.io"
 VERSION = re.compile(r"(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\Z")
 SHA = re.compile(r"[a-f0-9]{64}\Z")
@@ -308,12 +308,12 @@ def release_record(product, release):
         observed.append({field: asset.get(field) for field in
                          ("id", "name", "size", "digest", "updated_at", "state", "browser_download_url")})
         suffix = name[len(prefix):] if name.startswith(prefix) else ""
-        installer = bool(INSTALLER.fullmatch(suffix))
+        installer = suffix in {"Android.apk", "Setup-x64.exe"} if product == "AmberLink" else bool(INSTALLER.fullmatch(suffix))
         provenance = suffix.endswith(".provenance.json") and bool(
             INSTALLER.fullmatch(suffix.removesuffix(".provenance.json")))
         checksum = name in ("SHA256SUMS", "SHA256SUMS.txt")
         source = name == prefix + "source.zip"
-        if not (installer or provenance or checksum):
+        if not (installer or provenance or checksum or (product == "AmberLink" and name == "compatibility.json")):
             require(not ARCHIVE.search(name) or source, "UNRECOGNIZED_INSTALLER_REQUIRES_REVIEW")
             excluded.append(name)
             continue
@@ -327,6 +327,8 @@ def release_record(product, release):
         require(asset.get("browser_download_url") == url, "ASSET_REPO_VERSION_MISMATCH")
         files[name] = {"id": asset_id, "size": size, "sha256": sha[7:], "url": url,
                        "installer": installer}
+    if product == "AmberLink":
+        require({prefix+"Setup-x64.exe", prefix+"Android.apk","compatibility.json"}.issubset(files), "INCOMPLETE_LINK_RELEASE")
     require(any(a["installer"] for a in files.values()), "NO_SUPPORTED_INSTALLERS")
     identity = {"id": release["id"], "tag": release["tag_name"],
                 "published_at": release["published_at"],
