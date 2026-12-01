@@ -7,6 +7,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      - name: Resolve the cross-repository candidate handoff
+        if: hashFiles('release/1.8.0/candidate.json') != ''
+        run: python3 release/1.8.0/verify.py --output resolved-candidate.json
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('resolved-candidate.json') != ''
+        with:
+          name: resolved-candidate-inventory
+          path: resolved-candidate.json
       - uses: actions/setup-node@v6
         with:
           node-version: '24.22.1'
