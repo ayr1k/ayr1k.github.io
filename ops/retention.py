@@ -1,0 +1,193 @@
+"""Scheduled retention for managed Release mirrors. Caller holds private/run.lock."""
+import hashlib
+import json
+import os
+import re
+import tempfile
+import time
+import uuid
+from pathlib import Path
+from amber_sync import (PRODUCTS, SHA, SyncError, atomic_json, checksum_text, confined,
+                        digest, encoded, inventory, key, log, release_record, require, sync_dir)
+from site_builder import active_pair
+
+DAY = 86400
+BATCH = 2
+
+def listed_versions(engine):
+    pins = engine.pins()
+    for product in PRODUCTS:
+        rows = [r['version'] for r in engine.state['records'].values()
+                if r['product'] == product and r['status'] == 'ready']
+        pins[product].update(sorted(rows,key=key,reverse=True)[:5])
+        pins[product].update(engine.state.get("restored_pins",{}).get(product,[]))
+    return pins
+
+def policy(engine, enabled):
+    atomic_json(confined(engine.root,'private/retention-policy.json'),{'schema':1,'enabled':enabled})
+    log('retention_policy',enabled=enabled)
+
+def index_refs(engine):
+    index=json.loads(confined(engine.root,'public/mirror/index.json').read_text())
+    require(index['schema']==1 and set(index['products'])==set(PRODUCTS),'INCOMPLETE_INDEX')
+    refs=set()
+    for p,repo in PRODUCTS.items():
+        row=index['products'][p]
+        require(row['repo']==repo and isinstance(row['versions'],dict),'INVALID_INDEX')
+        for v,vrow in row['versions'].items():
+            key(v)
+            require(isinstance(vrow['files'],dict),'INVALID_INDEX')
+            for name,asset in vrow['files'].items():
+                require(asset['path']==f'/mirror/v1/{p.lower()}/{v}/{name}' and Path(name).name==name,'INVALID_INDEX_PATH')
+            refs.add(p+'/'+v)
+    return refs
+
+def approved(engine,row):
+    p,v=row['product'],row['version']
+    key(v)
+    require(p in PRODUCTS and engine.state['records'][p+'/'+v] is row,'UNMANAGED_RECORD')
+    rec=row['release']
+    require(rec['product']==p and rec['version']==v and rec['repo']==PRODUCTS[p] and
+            engine.state['observations'][p+'/'+v]==rec['identity'],'INCOMPLETE_PROVENANCE')
+    fresh=release_record(p,engine.api.release(PRODUCTS[p],rec['identity']['id']))
+    require(fresh==rec,'RECOVERY_SOURCE_CHANGED')
+    return rec
+
+def recovery(engine,row,work):
+    rec=approved(engine,row)
+    engine.space(sum(a['size'] for a in rec['files'].values()))
+    for name,asset in rec['files'].items():
+        path=confined(work,name)
+        engine.api.download(asset,path)
+        require(path.stat().st_size==asset['size'] and digest(path)==asset['sha256'],'RESTORE_SOURCE_INTEGRITY')
+    atomic_json(work/'_release.json',rec,0o644)
+    (work/'SHA256SUMS.mirror.txt').write_text(checksum_text(rec),encoding='utf-8')
+    inventory(work,rec)
+
+def target(engine,row):
+    expected=row['product'].lower()+'-'+row['version']+'-'
+    name=row['quarantine']
+    require(name.startswith(expected) and re.fullmatch('[a-f0-9]{32}',name[len(expected):]),'INVALID_QUARANTINE_PATH')
+    return confined(engine.root,'private/quarantine/'+name)
+
+def public(engine,row):
+    return confined(engine.root,'public/mirror/'+row['product'].lower()+'/'+row['version'])
+
+def verified_tree(path,rec,remaining=False):
+    if not remaining:
+        inventory(path,rec)
+    require(path.is_dir() and not path.is_symlink(),'INVALID_QUARANTINE')
+    valid=set(rec['files'])|{'_release.json','SHA256SUMS.mirror.txt'}
+    for f in path.iterdir():
+        require(f.name in valid and f.is_file() and not f.is_symlink() and f.stat().st_nlink==1,'UNSAFE_QUARANTINE_CONTENT')
+        if remaining:
+            if f.name in rec['files']:
+                require(digest(f)==rec['files'][f.name]['sha256'],'INTEGRITY')
+            elif f.name=='_release.json':
+                require(json.loads(f.read_text())==rec,'INVALID_RECEIPT')
+            else:
+                require(f.read_text()==checksum_text(rec),'INVALID_CHECKSUM')
+
+def process(engine,row,now):
+    rec=row['release']
+    with tempfile.TemporaryDirectory(dir=engine.private) as work:
+        recovery(engine,row,Path(work))
+    if row['status']=='ready':
+        verified_tree(public(engine,row),rec)
+        row.update(status='gc-moving',quarantine=row['product'].lower()+'-'+row['version']+'-'+uuid.uuid4().hex)
+        engine.save()
+    q=target(engine,row)
+    if row['status']=='gc-moving':
+        src=public(engine,row)
+        require(src.exists()!=q.exists(),'MOVE_STATE_UNKNOWN')
+        if src.exists():
+            verified_tree(src,rec)
+            os.replace(src,q)
+            sync_dir(src.parent)
+            sync_dir(q.parent)
+        verified_tree(q,rec)
+        row.update(status='gc-held',isolated=now)
+        engine.save()
+        return 'isolated',0
+    require(row['isolated']+DAY<=now,'HOLD_PERIOD')
+    if row['status']=='gc-held':
+        verified_tree(q,rec)
+        row['status']='gc-purging'
+        engine.save()
+    freed=0
+    if q.exists():
+        verified_tree(q,rec,remaining=True)
+        for f in q.iterdir():
+            freed+=f.stat().st_size
+            f.unlink()
+        q.rmdir()
+        sync_dir(q.parent)
+    row['status']='gc-released'
+    engine.save()
+    return 'released',freed
+
+def scheduled(engine,status,dry=False,previous_refs=()):
+    plan_id=uuid.uuid4().hex
+    report={'id':plan_id,'schema':1,'time':int(time.time()),'mode':'preview','candidates':[],'actions':[]}
+    try:
+        components=status['components']
+        require(all(components[p]['ok'] is True for p in (*PRODUCTS,'website')) and not engine.state.get('release_failures'),'SYNC_INCOMPLETE')
+        require(active_pair(engine)[0] and engine.state.get('website',{}).get('commit'),'SITE_STATE_INCOMPLETE')
+        require(not any(confined(engine.root,'private/staging').iterdir()),'SYNC_IN_PROGRESS')
+        require(all(r['status'] in ('ready','quarantined','gc-moving','gc-held','gc-purging','gc-released') for r in engine.state['records'].values()),'INCOMPLETE_STATE')
+        settings=confined(engine.root,'private/retention-policy.json')
+        if settings.exists():
+            p=json.loads(settings.read_text())
+            require(p['schema']==1 and type(p['enabled']) is bool,'INVALID_POLICY')
+            if p['enabled'] and not dry:report['mode']='enabled'
+        keep=listed_versions(engine)
+        indexed=index_refs(engine)|set(previous_refs)
+        eligible=[]
+        for ident,row in sorted(engine.state['records'].items()):
+            if row['status'] in ('quarantined','gc-released') or ident in indexed or row['version'] in keep[row['product']]:continue
+            if row['status'] in ('gc-held','gc-purging') and report['time']-row['isolated']<DAY:continue
+            approved(engine,row)
+            if row['status']=='ready':verified_tree(public(engine,row),row['release'])
+            report['candidates'].append(ident)
+            eligible.append((ident,row))
+        for ident,row in eligible[:BATCH]:
+            if report['mode']=='preview':
+                with tempfile.TemporaryDirectory(dir=engine.private) as work:recovery(engine,row,Path(work))
+                action,size='verified-preview',0
+            else:
+                action,size=process(engine,row,report['time'])
+            report['actions'].append({'id':ident,'action':action,'bytes':size})
+    except (OSError,ValueError,KeyError,TypeError,SyncError) as exc:
+        report['skip']=str(exc) if isinstance(exc,SyncError) else type(exc).__name__
+    atomic_json(engine.private/'plans'/(plan_id+'.json'),report)
+    log('scheduled_retention',**report)
+    return plan_id
+
+def restore(engine,product,version):
+    require(product in PRODUCTS,'UNKNOWN_PRODUCT')
+    key(version)
+    row=engine.state['records'][product+'/'+version]
+    require(row['status'].startswith('gc-'),'NOT_IN_RETENTION')
+    dst=public(engine,row)
+    q=target(engine,row)
+    if dst.exists():
+        verified_tree(dst,row['release'])
+    elif q.exists() and row['status'] in ('gc-held','gc-moving'):
+        verified_tree(q,row['release'])
+        os.replace(q,dst)
+        sync_dir(dst.parent)
+        sync_dir(q.parent)
+    else:
+        with tempfile.TemporaryDirectory(dir=engine.private) as work:
+            tree=Path(work)/'files'
+            tree.mkdir()
+            recovery(engine,row,tree)
+            for f in tree.iterdir():f.chmod(0o644)
+            tree.chmod(0o755)
+            os.replace(tree,dst)
+            sync_dir(dst.parent)
+    row.update(status='ready')
+    engine.state.setdefault('restored_pins',{}).setdefault(product,[]).append(version)
+    engine.save()
+    engine.manifest()
+    log('retention_restored',product=product,version=version)

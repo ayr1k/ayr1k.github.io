@@ -53,6 +53,12 @@ jobs:
           node "$RUNNER_TEMP/amber-browser-tests/node_modules/playwright/cli.js" install chromium --with-deps
       - name: Verify bilingual product and platform downloads in Chromium
         run: PLAYWRIGHT_MODULE="$RUNNER_TEMP/amber-browser-tests/node_modules/playwright/index.mjs" node tests/browser-downloads.mjs
+      - name: Render candidate downloads and versioned docs on both simulated hostnames
+        run: PLAYWRIGHT_MODULE="$RUNNER_TEMP/amber-browser-tests/node_modules/playwright/index.mjs" node tests/link-layout.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Link-site-layout
+          path: review/link180
       - name: Package static preview and deployment source for review
         uses: actions/upload-artifact@v4
         with:

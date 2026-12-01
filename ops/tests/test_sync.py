@@ -23,6 +23,9 @@ def fixture(product="AMBER", version="1.7.4"):
     for suffix in ("Setup-x64.exe", "mac-x64.zip", "mac-arm64.zip", "linux-x64.deb",
                    "freebsd-x64-experimental.tar.gz"):
         files[f"{product}-{version}-{suffix}"] = (product + version + suffix).encode()
+    if product=="AmberLink":
+        files={f"AmberLink-{version}-{suffix}":suffix.encode() for suffix in ("Android.apk","Setup-x64.exe")}
+        files["compatibility.json"]=b'{}'
     files["SHA256SUMS.txt"] = "".join(
         f"{hashlib.sha256(value).hexdigest()}  {name}\n" for name, value in files.items()).encode()
     assets = [{"id": i + 100, "name": name, "size": len(value),
@@ -262,7 +265,7 @@ class SyncTests(unittest.TestCase):
         legacy = self.root / "public/mirror/unmanaged.exe"
         legacy.write_bytes(b"not managed")
         plan = self.engine.plan()
-        self.assertEqual({c["id"] for c in plan["candidates"]}, {"AMBER/1.0.1", "AmberE/1.0.1"})
+        self.assertEqual({c["id"] for c in plan["candidates"]}, {"AMBER/1.0.1", "AmberE/1.0.1", "AmberLink/1.0.1"})
         self.assertTrue((self.root / "public/mirror/amber/1.0.1").is_dir())
         self.engine.quarantine(plan["id"])
         self.assertFalse((self.root / "public/mirror/amber/1.0.1").exists())
@@ -348,7 +351,7 @@ class ValidationTests(unittest.TestCase):
 
     def test_actual_public_174_metadata_matches_supported_schema(self):
         data = json.loads((Path(__file__).parent / "releases-1.7.4.json").read_text())
-        self.assertEqual(set(data), set(sync.PRODUCTS))
+        self.assertEqual(set(data), {"AMBER","AmberE"})
         for product, release in data.items():
             record = sync.release_record(product, release)
             self.assertEqual(sum(a["installer"] for a in record["files"].values()), 5)

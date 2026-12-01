@@ -416,8 +416,10 @@ class Engine:
 
     def manifest(self):
         products = {p: {"repo": repo, "versions": {}} for p, repo in PRODUCTS.items()}
+        from retention import listed_versions
+        retained = listed_versions(self)
         for record in self.state["records"].values():
-            if record["status"] != "ready":
+            if record["status"] != "ready" or record["version"] not in retained[record["product"]]:
                 continue
             product, version = record["product"], record["version"]
             files = {name: {"size": a["size"], "sha256": a["sha256"],
@@ -478,6 +480,8 @@ class Engine:
 
     def sync_product(self, product):
         releases = select_releases(self.api.releases(PRODUCTS[product]))
+        if product == "AmberLink" and not releases and not any(r["product"] == product for r in self.state["records"].values()):
+            return
         require(releases, "NO_STABLE_RELEASES")
         # Select the newest FIVE SUCCESSES, not merely five upstream tags.
         # Invalid/missing-digest releases do not consume a transfer or retention
@@ -495,7 +499,7 @@ class Engine:
                 release = releases[version]
                 record_id = product + "/" + version
                 prior = self.state['records'].get(record_id)
-                if prior and prior['status'] in ('quarantined','quarantining','restoring'):
+                if prior and prior['status'] in ('quarantined','quarantining','restoring','gc-moving','gc-held','gc-purging','gc-released'):
                     continue  # Operator quarantine is not automatically undone.
                 deferred = False
                 if version not in managed:
@@ -631,6 +635,11 @@ class Engine:
             except (SyncError, OSError, ValueError, KeyError, TypeError) as exc:
                 status["components"][product] = {"ok": False, "code":
                     str(exc) if isinstance(exc, SyncError) else type(exc).__name__}
+        from retention import index_refs
+        try:
+            previous_refs=index_refs(self)
+        except (OSError,KeyError,TypeError,ValueError,SyncError):
+            previous_refs=None
         # A failure of one product must not suppress a success of the other or the website.
         self.manifest()
         try:
@@ -640,9 +649,11 @@ class Engine:
         except (SyncError, OSError, ValueError, KeyError, TypeError) as exc:
             status["components"]["website"] = {"ok": False, "code":
                 str(exc) if isinstance(exc, SyncError) else type(exc).__name__}
-        # No cleanup is performed by the scheduled task. Every plan remains reviewable.
+        from retention import scheduled
         try:
-            status["cleanup_plan"] = self.plan()["id"]
+            if previous_refs is None:
+                previous_refs=set(self.state["records"])
+            status["cleanup_plan"] = scheduled(self, status, previous_refs=previous_refs)
         except (SyncError, OSError, ValueError, KeyError, TypeError) as exc:
             status["components"]["cleanup"] = {"ok": False, "code":
                 str(exc) if isinstance(exc, SyncError) else type(exc).__name__}
@@ -657,7 +668,7 @@ class Engine:
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", required=True)
-    parser.add_argument("command", choices=("run", "plan", "quarantine", "restore", "rollback", "resume-site", "status"))
+    parser.add_argument("command", choices=("run", "plan", "quarantine", "restore", "rollback", "resume-site", "status", "cleanup-enable", "cleanup-disable", "cleanup-preview", "cleanup-restore"))
     parser.add_argument("arguments", nargs="*")
     args = parser.parse_args()
     try:
@@ -682,6 +693,16 @@ def main():
             elif args.command == "resume-site":
                 from site_builder import resume_website
                 resume_website(engine)
+            elif args.command in ("cleanup-enable","cleanup-disable"):
+                from retention import policy
+                policy(engine,args.command == "cleanup-enable")
+            elif args.command == "cleanup-preview":
+                from retention import scheduled
+                log("preview", plan=scheduled(engine,json.loads((engine.private/"status.json").read_text()),dry=True))
+            elif args.command == "cleanup-restore":
+                from retention import restore
+                require(len(args.arguments)==2,"EXPECTED_PRODUCT_VERSION")
+                restore(engine,*args.arguments)
             elif args.command == "status":
                 log("status", status=json.loads((engine.private / "status.json").read_text()))
         return 0
