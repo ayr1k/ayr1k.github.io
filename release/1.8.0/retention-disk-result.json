@@ -1,0 +1,82 @@
+{
+  "entry": "amber_sync.py run/status",
+  "volume": "temporary ext4 loopback",
+  "reserve_bytes": 2147483648,
+  "verified_link_versions": 6,
+  "protected_index_unchanged_on_failure": true,
+  "public_files_unchanged_on_failure": true,
+  "allocated_quarantine_bytes": 4640768,
+  "free_delta_after_release": 4640768,
+  "steps": [
+    {
+      "phase": "insufficient",
+      "timerExit": 1,
+      "cleanup": {
+        "code": "INSUFFICIENT_DISK_SPACE",
+        "last_success": null,
+        "mode": "enabled",
+        "ok": false,
+        "outcome": "blocked",
+        "plan": "3491a8206e384b11a52e4154cb429f56",
+        "remediation": "扩充同步卷或释放其他已确认可回收的空间，保留恢复副本所需容量及配置的预留空间。 / Increase free space on the sync volume for the recovery copy and configured reserve.",
+        "retry": "next_scheduled_run",
+        "space": {
+          "additional_bytes": 3571714,
+          "available_bytes": 2148532224,
+          "recovery_bytes": 4620290,
+          "required_free_bytes": 2152103938,
+          "reserve_bytes": 2147483648
+        }
+      },
+      "actions": []
+    },
+    {
+      "phase": "next_timer_after_releasing_ballast",
+      "timerExit": 0,
+      "cleanup": {
+        "last_success": 1700000001,
+        "mode": "enabled",
+        "ok": true,
+        "outcome": "processed",
+        "plan": "c403434068784ed58176e483c4d8fba2"
+      },
+      "actions": [
+        {
+          "action": "isolated",
+          "bytes": 0,
+          "id": "AmberLink/1.0.1"
+        }
+      ]
+    },
+    {
+      "phase": "before_24h",
+      "timerExit": 0,
+      "cleanup": {
+        "last_success": 1700086400,
+        "mode": "enabled",
+        "ok": true,
+        "outcome": "no_candidates",
+        "plan": "fa44a76b9dfe4295a85b07d9cb098a23"
+      },
+      "actions": []
+    },
+    {
+      "phase": "after_24h",
+      "timerExit": 0,
+      "cleanup": {
+        "last_success": 1700086401,
+        "mode": "enabled",
+        "ok": true,
+        "outcome": "processed",
+        "plan": "100b6abd0c41465a9c1447115c590f40"
+      },
+      "actions": [
+        {
+          "action": "released",
+          "bytes": 4622952,
+          "id": "AmberLink/1.0.1"
+        }
+      ]
+    }
+  ]
+}

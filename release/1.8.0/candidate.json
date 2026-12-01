@@ -123,7 +123,7 @@
     "opsLinux": "68 tests on Linux plus sandbox CI. The interrupted purge fixture used 4+ MiB allocated disk blocks and verified recovery.",
     "retentionCapacity": {
       "workflow": ".github/workflows/sync-checks.yml",
-      "job": "retention-disk",
+      "job": "https://github.com/ayr1k/ayr1k.github.io/actions/runs/46757833792/job/143038147012",
       "artifact": "retention-disk-evidence",
       "test": "ops/tests/validate_retention_disk.py",
       "entry": "amber_sync.py run and status",
@@ -132,7 +132,12 @@
         "six verified Link releases, nonzero reserve, recovery blocked, no public change",
         "same configured reserve; next timer auto-retries and isolates oldest unreferenced release",
         "before the deadline no eligible work; after 24h freshly verified recovery and allocated storage released"
-      ]
+      ],
+      "sourceRevision": "eb7be4c5989ceee90efb54b8eb23402dbb4d8a0f",
+      "testedCheckout": "505249f6fc3180bbb516c8529dd9fa1e368fa7c9",
+      "archive": "https://github.com/ayr1k/ayr1k.github.io/actions/runs/46757833792/artifacts/15545971933",
+      "archiveDigest": "sha256:2d0c53dbf44363c1b9abd566bc02c8174936ee180339aadb6e059697ab43d90b",
+      "file": "retention-disk-result.json"
     }
   },
   "unverified": [

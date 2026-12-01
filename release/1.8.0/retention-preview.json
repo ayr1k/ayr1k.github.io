@@ -36,5 +36,13 @@
     "restore after release recreates bytes and pins the version"
   ],
   "testClock": "Injected; elapsed time advanced; removal and recovery use real disk I/O.",
-  "productionActions": []
+  "productionActions": [],
+  "capacityAcceptance": {
+    "sourceRevision": "eb7be4c5989ceee90efb54b8eb23402dbb4d8a0f",
+    "testedCheckout": "505249f6fc3180bbb516c8529dd9fa1e368fa7c9",
+    "job": "https://github.com/ayr1k/ayr1k.github.io/actions/runs/46757833792/job/143038147012",
+    "archive": "https://github.com/ayr1k/ayr1k.github.io/actions/runs/46757833792/artifacts/15545971933",
+    "archiveDigest": "sha256:2d0c53dbf44363c1b9abd566bc02c8174936ee180339aadb6e059697ab43d90b",
+    "file": "retention-disk-result.json"
+  }
 }
