@@ -1,0 +1,235 @@
+{
+  "schema": 1,
+  "channel": "candidate",
+  "version": "1.8.0-rc.1",
+  "repositories": {
+    "launcher": {
+      "repository": "ayr1k/amber-launcher",
+      "branch": "codex/1.8.0-launcher-rc",
+      "baseSha": "e59afd712242f6dc0c2f9090851adce02954c9b8",
+      "sourceSha": "b7ec3846ff1029fcc49201c911481d9019c3649d",
+      "pr": "https://github.com/ayr1k/amber-launcher/pull/28"
+    },
+    "link": {
+      "repository": "ayr1k/amberLink",
+      "branch": "codex/1.8.0-link-rc",
+      "baseSha": "213969d3aa371678fa89289783cde62bd97b5cc7",
+      "sourceSha": "d6548435850454ede3c8fd54d5e51e0c76cd3ebf",
+      "pr": "https://github.com/ayr1k/amberLink/pull/2"
+    },
+    "site": {
+      "repository": "ayr1k/ayr1k.github.io",
+      "branch": "codex/1.8.0-site-rc",
+      "baseSha": "fa32fe9ac9562245df132eec5fea755b4a5366fe",
+      "sourceSha": "08508d77b6a1e11dd58f347e885e769e59dac714",
+      "pr": "https://github.com/ayr1k/ayr1k.github.io/pull/3"
+    }
+  },
+  "assets": [
+    {
+      "repo": "link",
+      "sourceSha": "d6548435850454ede3c8fd54d5e51e0c76cd3ebf",
+      "product": "Link Windows",
+      "name": "AmberLink-1.8.0-rc.1-Setup-x64.exe",
+      "bytes": 161770512,
+      "sha256": "f312c9c443ac4c00cf3ddda918277cd349d9fb82bc167e2faae3ce56c2dc4e15",
+      "artifact": "AmberLink-Windows-x64",
+      "archiveDigest": "sha256:fcd9d360975fccfd6e92b86b82178ba33ccd1b38923365074217d0a57a30d171",
+      "url": "https://github.com/ayr1k/amberLink/actions/runs/46748187569/artifacts/15541183396",
+      "authenticode": "NotSigned"
+    },
+    {
+      "repo": "link",
+      "sourceSha": "d6548435850454ede3c8fd54d5e51e0c76cd3ebf",
+      "product": "Link Android",
+      "name": "android-debug.apk",
+      "bytes": 2315342,
+      "sha256": "a1558cf55d92fdda42e22c1a1e5226b7068cd0eda43de9d8901f12b2d30c9929",
+      "artifact": "AmberLink-Android-APK",
+      "archiveDigest": "sha256:b4c8133cd056c04e3ca115ea006b05ff6ca07173efe7cacc12388683f591c28a",
+      "url": "https://github.com/ayr1k/amberLink/actions/runs/46748187569/artifacts/15542265522",
+      "signerSha256": "4ad1f87beee63711a89006cca0f2d8eb2aeb1bbdab85f9b26bc08deeeb6d36ba",
+      "applicationId": "io.github.ayr1k.amberlink.preview"
+    },
+    {
+      "product": "AMBER",
+      "repo": "launcher",
+      "sourceSha": "b7ec3846ff1029fcc49201c911481d9019c3649d",
+      "name": "AMBER-1.8.0-rc.1-Setup-x64.exe",
+      "bytes": 153923189,
+      "sha256": "1eaf793a2f494f1c177e92060b40dd519454514ce62e9c25d64d5324d98ffdd9",
+      "artifact": "pr-test-installers-b7ec3846ff1029fcc49201c911481d9019c3649d",
+      "archiveDigest": "sha256:9778b5459982e06e6824a2d6be7f6d8e39fb46b8d47455302113b5bbb3460b69",
+      "url": "https://github.com/ayr1k/amber-launcher/actions/runs/46754781855/artifacts/15543143469",
+      "authenticode": "NotSigned"
+    },
+    {
+      "product": "AmberE",
+      "repo": "launcher",
+      "sourceSha": "b7ec3846ff1029fcc49201c911481d9019c3649d",
+      "name": "AmberE-1.8.0-rc.1-Setup-x64.exe",
+      "bytes": 153917424,
+      "sha256": "965d6227d63ac7e8572bcde3af9ec51bf884df20959e9e80b7d9e6021ba5928d",
+      "artifact": "pr-test-installers-b7ec3846ff1029fcc49201c911481d9019c3649d",
+      "archiveDigest": "sha256:9778b5459982e06e6824a2d6be7f6d8e39fb46b8d47455302113b5bbb3460b69",
+      "url": "https://github.com/ayr1k/amber-launcher/actions/runs/46754781855/artifacts/15543143469",
+      "authenticode": "NotSigned"
+    }
+  ],
+  "compatibility": {
+    "launcher": [
+      "AMBER",
+      "AmberE"
+    ],
+    "desktop": "Windows x64",
+    "mobile": "Android API 26+, tested emulator API 35 x86_64",
+    "protocol": 1,
+    "sdk": [
+      "1.0",
+      "1.1",
+      "2.0"
+    ],
+    "bulkAssetBytes": 67108864,
+    "bulkReadMaxBytes": 24576,
+    "fixtureContainerBytes": 67178960,
+    "previewAppId": "io.github.ayr1k.amberlink.preview",
+    "versionCode": 6,
+    "stableAppId": "io.github.ayr1k.amberlink",
+    "stableCredentials": "maintainer-provided after approval; none created"
+  },
+  "localPreviewUpgrade": {
+    "name": "AmberLink-1.8.0-rc.1-Android.apk",
+    "bytes": 2315754,
+    "sha256": "58f9510dc5eac2931d92cd07bbbddb80af134c5b0fb90aa094777b1a82effa95",
+    "signerSha256": "717ddf0cb6f561dacfa91830503bb3ae83c929b12712411f2c3f2fa188d2409d",
+    "scope": "User-held preview distribution only; matching certificate verified against installed-preview reference. CI archive contains separate ephemeral debug signer."
+  },
+  "evidence": {
+    "windowsActions": "https://github.com/ayr1k/amber-launcher/actions/runs/46754781855",
+    "launcherRegression": "https://github.com/ayr1k/amber-launcher/actions/runs/46754782088",
+    "androidActions": "https://github.com/ayr1k/amberLink/actions/runs/46748187569",
+    "androidScreenshots": "https://github.com/ayr1k/amberLink/actions/runs/46748187569/artifacts/15542451012",
+    "websiteActions": "https://github.com/ayr1k/ayr1k.github.io/actions/runs/46755231231",
+    "websiteStatic": "https://github.com/ayr1k/ayr1k.github.io/actions/runs/46755231187",
+    "siteFixture": "Mocked release/mirror, 320x740 and 390x844 at 130% plus 1280x800, English and Chinese, both hostnames. No production requests or deployment.",
+    "windows": "GitHub-hosted Windows x64; both packaged editions. LAN/pairing state fixtures; real isolated plugin and mod download. Local Windows exercised isolated QuickJS and real Modrinth download.",
+    "android": "API 35 emulator via test TLS peer, QR camera fixture, recorded surface data, multi-touch, denied camera, revocation and reconnect. Position request median 0.227 s.",
+    "offlineSdk": "64 MiB asset successfully streamed and verified, cross-chunk demand read, cancellation, modified package rejected with prior revision retained, limit+1 rejected, obsolete package reclaimed. Anvil algorithm matched sharpness V = 5 levels.",
+    "retention": "Temporary directories and fixture GitHub API; see retention-preview.json and ops/tests/test_retention.py. Linux CI tests real allocations, symlinks and rollback. Hold period tested using advanced clock.",
+    "stableUpgrade": "Hosted Windows installed each prior official 1.7.12 edition, then upgraded in place with a running SDK 1.0 plugin. Private storage, grant, command and enabled state survived.",
+    "desktopScreenshotMatrix": "Both editions: zh-CN/en-US × 860×760/1200×800, top of settings, pairing code and revoked grants. Also uninstalled, checksum rejection and catalogue installation/task centre. Complete set in the launcher artifact.",
+    "retentionWindows": "68 operator tests discovered; 14 POSIX-specific skips locally. A temporary Link quarantine purge increased free space by 4517888 bytes in one Windows run; system-wide free space varies concurrently.",
+    "catalogueFinal": "Local Windows recheck with the exact extracted RC installer. The third-party plugin offered Sodium, the user-owned host flow downloaded the real 1.5 MB mod into the temporary Fabric instance, and the completed task appeared. Screenshot taken after animation finished.",
+    "opsLinux": "68 tests on Linux plus sandbox CI. The interrupted purge fixture used 4+ MiB allocated disk blocks and verified recovery."
+  },
+  "unverified": [
+    "Physical Android phone (Yuki checklist in OPERATIONS.md), hardware-camera and OEM behavior",
+    "In-place upgrade of a populated physical preview and migration across formal/preview app IDs",
+    "Real Minecraft local world and multiplayer server command side effects across versions; emulator uses test peer and map replay",
+    "Stable release signatures/public URLs, post-merge build and production Pages/domain/mirror cutover",
+    "Permission to enable scheduled cleanup on the actual server; first run remains a preview"
+  ],
+  "rollback": {
+    "launcher": "Reinstall prior verified 1.7.12 edition, use --no-plugins for safe startup; keep a backup of app-specific settings before downgrading.",
+    "link": "Remove dependency for selected edition in Settings; retain the matching pre-upgrade APK and backup, account for Android versionCode downgrade restrictions.",
+    "site": "Use existing rollback current/previous pair. Pause cleanup with cleanup-disable, restore a held or released version using cleanup-restore PRODUCT VERSION."
+  },
+  "responsibilities": {
+    "candidate": "Task chat",
+    "acceptAndMerge": "Yuki",
+    "officialBuildAndPublishAfterApproval": "AMBER开发4"
+  },
+  "screenshots": [
+    {
+      "name": "AMBER-catalog-task-1200x800.png",
+      "pixels": [
+        1200,
+        800
+      ],
+      "sha256": "4a8b071abfa159f635db886d4a145c80e743e9a47d9efa14972ecda228e86034"
+    },
+    {
+      "name": "AMBER-en-US-1200x800-invalid-exe.png",
+      "pixels": [
+        1200,
+        800
+      ],
+      "sha256": "bacd8f2071d95b018da5ae6edfafce0d148ae86ca1c7d9034b325f3f5c950856"
+    },
+    {
+      "name": "AMBER-zh-CN-860x760-settings.png",
+      "pixels": [
+        860,
+        760
+      ],
+      "sha256": "c0b81afee2907c7089c119b60ad66df9182ed88fc1cf52f4a6da41fa42676575"
+    },
+    {
+      "name": "AmberE-en-US-860x760-revoked.png",
+      "pixels": [
+        860,
+        760
+      ],
+      "sha256": "c597ad97811b8792c1bdd3e7e5f9cf66bb3de1aa1b704ee554ac65824c039d83"
+    },
+    {
+      "name": "AmberE-zh-CN-1200x800-pairing.png",
+      "pixels": [
+        1200,
+        800
+      ],
+      "sha256": "4b0b0540157b29dd3791e75d214f08edb6e577ea545a2d13fd4627a0b016c7a5"
+    },
+    {
+      "name": "android-640x1440.png",
+      "pixels": [
+        640,
+        1440
+      ],
+      "sha256": "1591d109cb8343ea4221c817b372182e0f9aec8acb9f512ce98076c72a61f54f"
+    },
+    {
+      "name": "android-pairing-824x1440.png",
+      "pixels": [
+        824,
+        1440
+      ],
+      "sha256": "73869556a44a2afe2b4877f99c759107bd196326790d0e8466dc2b4268151503"
+    },
+    {
+      "name": "android-revoked-720x1440.png",
+      "pixels": [
+        720,
+        1440
+      ],
+      "sha256": "cf703148944d173b29c325b7cb90d488cd466038c989f1f752f42bbaa89d11e8"
+    },
+    {
+      "name": "web-en-390x844.png",
+      "pixels": [
+        390,
+        844
+      ],
+      "sha256": "7ccada2304845ded396a69d822c84525637d20245e47e109db418e5e1c5dbef7"
+    },
+    {
+      "name": "web-offline-390x844.png",
+      "pixels": [
+        390,
+        844
+      ],
+      "sha256": "ed4f88d4627ee4ca9d9ddc0405fcac9f53b1555fa18711d797a515f0be879c95"
+    },
+    {
+      "name": "web-zh-320x740.png",
+      "pixels": [
+        320,
+        740
+      ],
+      "sha256": "c28025c5e2901476647e2b24da48da903a7a24bd3df9777e44a3ea29bd8965fa"
+    }
+  ],
+  "sdkAuthorGuide": "ayr1k/amber-launcher:prototype/desktop/plugin-kit/AUTHOR.md",
+  "retentionPlan": "retention-preview.json",
+  "operationsGuide": "OPERATIONS.md"
+}
