@@ -187,3 +187,7 @@ Paired stable downloads and bilingual notes for runtime CPU and status refresh i
 ## 1.7.11 publication
 
 Paired stable downloads and bilingual notes for community plugin preview and SDK 1.
+
+## 1.7.12 publication
+
+Paired stable downloads and bilingual notes for SDK 1.1 notes and launcher-side compatibility.
