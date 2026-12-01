@@ -183,3 +183,7 @@ Paired stable downloads and bilingual notes for existing .minecraft imports and 
 ## 1.7.10 publication
 
 Paired stable downloads and bilingual notes for runtime CPU and status refresh improvements.
+
+## 1.7.11 publication
+
+Paired stable downloads and bilingual notes for community plugin preview and SDK 1.
