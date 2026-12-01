@@ -21,7 +21,7 @@
       "repository": "ayr1k/ayr1k.github.io",
       "branch": "codex/1.8.0-site-rc",
       "baseSha": "fa32fe9ac9562245df132eec5fea755b4a5366fe",
-      "sourceSha": "08508d77b6a1e11dd58f347e885e769e59dac714",
+      "sourceSha": "eb7be4c5989ceee90efb54b8eb23402dbb4d8a0f",
       "pr": "https://github.com/ayr1k/ayr1k.github.io/pull/3"
     }
   },
@@ -120,7 +120,20 @@
     "desktopScreenshotMatrix": "Both editions: zh-CN/en-US × 860×760/1200×800, top of settings, pairing code and revoked grants. Also uninstalled, checksum rejection and catalogue installation/task centre. Complete set in the launcher artifact.",
     "retentionWindows": "68 operator tests discovered; 14 POSIX-specific skips locally. A temporary Link quarantine purge increased free space by 4517888 bytes in one Windows run; system-wide free space varies concurrently.",
     "catalogueFinal": "Local Windows recheck with the exact extracted RC installer. The third-party plugin offered Sodium, the user-owned host flow downloaded the real 1.5 MB mod into the temporary Fabric instance, and the completed task appeared. Screenshot taken after animation finished.",
-    "opsLinux": "68 tests on Linux plus sandbox CI. The interrupted purge fixture used 4+ MiB allocated disk blocks and verified recovery."
+    "opsLinux": "68 tests on Linux plus sandbox CI. The interrupted purge fixture used 4+ MiB allocated disk blocks and verified recovery.",
+    "retentionCapacity": {
+      "workflow": ".github/workflows/sync-checks.yml",
+      "job": "retention-disk",
+      "artifact": "retention-disk-evidence",
+      "test": "ops/tests/validate_retention_disk.py",
+      "entry": "amber_sync.py run and status",
+      "reserve_bytes": 2147483648,
+      "scenarios": [
+        "six verified Link releases, nonzero reserve, recovery blocked, no public change",
+        "same configured reserve; next timer auto-retries and isolates oldest unreferenced release",
+        "before the deadline no eligible work; after 24h freshly verified recovery and allocated storage released"
+      ]
+    }
   },
   "unverified": [
     "Physical Android phone (Yuki checklist in OPERATIONS.md), hardware-camera and OEM behavior",
