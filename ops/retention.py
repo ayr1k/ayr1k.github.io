@@ -1,5 +1,4 @@
 """Scheduled retention for managed Release mirrors. Caller holds private/run.lock."""
-import hashlib
 import json
 import os
 import re
@@ -7,9 +6,9 @@ import tempfile
 import time
 import uuid
 from pathlib import Path
-from amber_sync import (PRODUCTS, SHA, SyncError, atomic_json, checksum_text, confined,
-                        digest, encoded, inventory, key, log, release_record, require, sync_dir)
-from site_builder import active_pair
+from amber_sync import (PRODUCTS, SyncError, atomic_json, checksum_text, confined,
+                        digest, inventory, key, log, release_record, require, sync_dir)
+from site_builder import active_pair, deployment
 
 DAY = 86400
 BATCH = 2
@@ -40,6 +39,19 @@ def index_refs(engine):
             for name,asset in vrow['files'].items():
                 require(asset['path']==f'/mirror/v1/{p.lower()}/{v}/{name}' and Path(name).name==name,'INVALID_INDEX_PATH')
             refs.add(p+'/'+v)
+    return refs
+
+def page_refs(engine):
+    refs=set()
+    for commit in active_pair(engine):
+        if not commit:continue
+        root,_=deployment(engine,commit)
+        for file in root.rglob('*'):
+            require(not file.is_symlink(),'UNSAFE_PAGE_REFERENCE')
+            if file.suffix.lower() not in ('.js','.html','.css','.json','.mjs','.txt','.svg') or not file.is_file():continue
+            require(file.stat().st_size<=32*1024*1024,'UNINSPECTED_PAGE_REFERENCE')
+            for product,version in re.findall(r'/mirror/v1/(amber|ambere|amberlink)/(\d+\.\d+\.\d+)/',file.read_text(encoding='utf-8')):
+                refs.add(next(p for p in PRODUCTS if p.lower()==product)+'/'+version)
     return refs
 
 def approved(engine,row):
@@ -141,9 +153,11 @@ def scheduled(engine,status,dry=False,previous_refs=()):
             require(p['schema']==1 and type(p['enabled']) is bool,'INVALID_POLICY')
             if p['enabled'] and not dry:report['mode']='enabled'
         keep=listed_versions(engine)
-        indexed=index_refs(engine)|set(previous_refs)
+        indexed=index_refs(engine)|set(previous_refs)|page_refs(engine)
         eligible=[]
         for ident,row in sorted(engine.state['records'].items()):
+            ready=sum(1 for r in engine.state['records'].values() if r['product']==row['product'] and r['status']=='ready')
+            if ready<5:continue
             if row['status'] in ('quarantined','gc-released') or ident in indexed or row['version'] in keep[row['product']]:continue
             if row['status'] in ('gc-held','gc-purging') and report['time']-row['isolated']<DAY:continue
             approved(engine,row)

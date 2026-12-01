@@ -20,11 +20,14 @@ class RetentionTest(unittest.TestCase):
             release=self.api.add('AMBER','1.0.'+str(n))
             self.e.sync_release('AMBER',release)
         self.e.manifest()
+        pages=self.root/'page-fixtures'
+        pages.mkdir()
+        self.pages=pages
         self.status={'components':{x:{'ok':True} for x in (*sync.PRODUCTS,'website')}}
         self.ident='AMBER/1.0.1'
         self.now=1700000000
     def run_gc(self,**kwargs):
-        with patch('retention.active_pair',return_value=('a'*40,'b'*40)),patch('retention.time.time',return_value=self.now):
+        with patch('retention.active_pair',return_value=('a'*40,'b'*40)),patch('retention.deployment',return_value=(self.pages,{})),patch('retention.time.time',return_value=self.now):
             uid=retention.scheduled(self.e,self.status,**kwargs)
         return json.loads((self.e.private/'plans'/(uid+'.json')).read_text())
     def test_preview_failure_references_and_disk_reclamation(self):
@@ -38,6 +41,10 @@ class RetentionTest(unittest.TestCase):
         self.status['components']['website']['ok']=True
         with patch.object(self.e,'pins',return_value={p:({'1.0.2'} if p=='AMBER' else set()) for p in sync.PRODUCTS}):
             self.assertFalse(self.run_gc(previous_refs={self.ident})['candidates'])
+        ref=self.pages/'index.html'
+        ref.write_text('<a href="/mirror/v1/amber/1.0.1/AMBER-1.0.1-Setup-x64.exe">file</a>')
+        self.assertNotIn(self.ident,self.run_gc(dry=True)['candidates'])
+        ref.unlink()
         size=sum(f.stat().st_size for f in src.iterdir())
         self.run_gc()
         self.assertFalse(src.exists())
