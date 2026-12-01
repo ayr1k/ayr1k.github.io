@@ -2,7 +2,9 @@ import {MIRROR_ORIGIN,mirrorEntry} from './mirror.js';
 const endpoint='https://api.github.com/repos/ayr1k/amberLink/releases/latest';
 export async function linkRelease(fetcher=fetch,signal){
  const response=await fetcher(endpoint,{signal});if(!response.ok)throw Error('unavailable');
- const r=await response.json();
+ return parseLinkRelease(await response.json());
+}
+export function parseLinkRelease(r){
  if(r.draft!==false||r.prerelease!==false||!/^v\d+\.\d+\.\d+$/.test(r.tag_name))throw Error('unavailable');
  const version=r.tag_name.slice(1);
  const files=['Setup-x64.exe','Android.apk'].map(s=>{

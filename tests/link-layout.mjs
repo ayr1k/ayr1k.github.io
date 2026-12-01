@@ -31,7 +31,8 @@ try{
   }
   const cards=page.locator('.link-artifact');broken=true;await cards.first().getByRole('button').click();await cards.first().getByRole('status').waitFor();await capture('mirror-error');
   broken=false;await cards.first().getByRole('button').click();await cards.first().locator('a[download]').waitFor();await capture('verified');
-  offline=true;await page.reload();await page.locator('.link-release section[role=status]').waitFor();await capture('unavailable');
+  offline=true;await page.reload();await page.getByText(/GitHub 暂不可用|GitHub is unavailable/).first().waitFor();await capture('cached-release');
+  await page.evaluate(()=>localStorage.removeItem('amberlink-verified-release-v1'));await page.reload();await page.locator('.link-release section[role=status]').waitFor();await capture('unavailable');
   await page.goto('https://'+host+'/#/sdk/2.0');await page.locator('.link-release a').first().waitFor();await capture('sdk');await page.locator('.link-release a').first().click();await page.getByText(/bulk.bin/).first().waitFor();
   await context.close();
  }

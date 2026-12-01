@@ -1,5 +1,5 @@
 import React,{useEffect,useState} from 'react';
-import {linkRelease,verifiedMirror} from './link-release.js';
+import {linkRelease,verifiedMirror,parseLinkRelease} from './link-release.js';
 
 function Artifact({file,version,en}){
  const [phase,setPhase]=useState('idle'),[url,setUrl]=useState('');
@@ -12,11 +12,16 @@ function Artifact({file,version,en}){
  <details><summary>SHA-256</summary><code>{file.sha256}</code></details></section>;
 }
 export function LinkPage({en}){
- const [release,setRelease]=useState(null),[error,setError]=useState(false),[attempt,retry]=useState(0);
- useEffect(()=>{const c=new AbortController();setError(false);linkRelease(fetch,c.signal).then(setRelease).catch(()=>{if(!c.signal.aborted)setError(true);});return()=>c.abort();},[attempt]);
+ const [release,setRelease]=useState(null),[cached,setCached]=useState(false),[error,setError]=useState(false),[attempt,retry]=useState(0);
+ useEffect(()=>{const c=new AbortController();setError(false);const cache='amberlink-verified-release-v1';
+ linkRelease(fetch,c.signal).then(result=>{
+  if(c.signal.aborted)return;
+  setRelease(result);setCached(false);
+  try{localStorage.setItem(cache,JSON.stringify({tag_name:'v'+result.version,draft:false,prerelease:false,assets:result.files.map(f=>({name:f.name,digest:'sha256:'+f.sha256,size:f.size,state:'uploaded',browser_download_url:f.url}))}));}catch{}
+ }).catch(()=>{if(c.signal.aborted)return;try{setRelease(parseLinkRelease(JSON.parse(localStorage.getItem(cache))));setCached(true);}catch{setError(true);}});return()=>c.abort();},[attempt]);
  const t=(a,b)=>en?b:a;
  return <article className="page article link-release"><h1>AmberLink</h1><p>{t('下载手机应用后，在启动器「设置 → AmberLink」配对电脑。','Install the Android app, then pair it in your launcher under Settings → AmberLink.')}</p>
- {error?<section role="status"><p>{t('暂时没有可验证的公开发行包。','A verified public release is currently unavailable.')}</p><button onClick={()=>retry(attempt+1)}>{t('重新检查','Check again')}</button></section>:!release?<p role="status">{t('检查正式版本…','Checking the stable release…')}</p>:<><p>{release.version}</p><div className="link-artifacts">{release.files.slice().reverse().map(f=><Artifact key={f.name} file={f} version={release.version} en={en}/>)}</div></>}
+ {error?<section role="status"><p>{t('暂时没有可验证的公开发行包。','A verified public release is currently unavailable.')}</p><button onClick={()=>retry(attempt+1)}>{t('重新检查','Check again')}</button></section>:!release?<p role="status">{t('检查正式版本…','Checking the stable release…')}</p>:<><p>{release.version}</p>{cached&&<p role="status">{t('GitHub 暂不可用。显示上次验证的版本，可检查镜像下载。','GitHub is unavailable. Showing the last verified release. You can check its mirror.')} <button onClick={()=>retry(attempt+1)}>{t('重试','Retry')}</button></p>}<div className="link-artifacts">{release.files.slice().reverse().map(f=><Artifact key={f.name} file={f} version={release.version} en={en}/>)}</div></>}
  </article>;
 }
 export function SDKPage({en}){
