@@ -6,7 +6,7 @@
 
 1. 收到版本和验收 PR 后，记录三仓获批固定提交。干净检出为 launcher、link、site；核对合并树与验收树差异。若版本变化，先准备版本提交再验收，禁止重命名 RC 充当正式包。
 2. Link 运行 `.github/workflows/release-verify.yml`，source_sha 必须等于所选工作流提交。先用 verification 模式；正式环境配置完毕后用 stable 模式。两者都只交 Actions artifact。
-3. launcher 运行 `.github/workflows/release-verify.yml`，同样固定 source_sha。public_channel=false 验证本地通道，true 使用受保护 amber-release-build 环境中的既有 AMBER_CURSEFORGE_API_KEY，构建全部平台和源码归档；不发布。
+3. launcher 运行 `.github/workflows/release-verify.yml`，同样固定 source_sha。public_channel=false 验证本地通道。正式公开包须使用受保护 amber-release-build 环境内获批的 HTTPS 后端地址和审批编号，构建全部平台及源码归档。CurseForge 服务凭据留在获批后端，构建不接收客户端 API Key。
 4. 下载产物，在独立 release-lock.json 填入三仓 SHA、版本、mode、预期公开 Android 证书 SHA-256、已有验收证据和未测事实。不得从待验证 APK 自动取指纹作为信任来源。
 5. 在 site 执行：
    `python release/tools/verify_release.py create --lock ../release-lock.json --checkouts .. --launcher-assets LAUNCHER_ASSETS --link-assets LINK_ASSETS --manifest ../release-manifest.json`
@@ -41,11 +41,11 @@ Link 的 docs/PUBLIC-DISCLOSURE.md 和 tools/audit_history.py 给出完整可达
 
 ## 获批后的顺序 / After release approval
 
-先确认 Link 公开前审计与公开许可，发布已验证 EXE、正式签名 APK、compatibility.json、SHA256SUMS.txt；匿名重新下载验证摘要、签名及兼容。Link 完整可下载后才发布 AMBER 与 AmberE 全平台正式包、源码和双语说明。
+AmberLink 1.8.0 使用私有仓库现有的正式 Release。用获批的服务器只读凭据验证既有四项资产，再经官网镜像验匿名下载、摘要、Android 签名与兼容。Windows EXE 的 Authenticode 状态为 `NotSigned`，以已验收 SHA-256 校验。Link 完整可下载后才发布 AMBER 与 AmberE 全平台正式包、源码和双语说明。
 随后取得官网单独上线许可，合并官网并核对实际合并树，使用仓库原有部署机制；分别检查 Pages、正式域名、镜像 APK/EXE/摘要和手机扫码路径。镜像未就绪时保留可信 GitHub 原源并报告。
 最后按 ops/RETENTION.md 做首次生产 status 和 cleanup-preview，核对每产品最近五个已验证正式版、线上/回滚/索引/同步保护、24 小时隔离和可验证恢复源。Yuki 一次确认后 cleanup-enable；之后规则内无需逐次审批。
 
-官网 Pages 和生产同步 timer 都跟踪 main。官网 #3 的验收 head 固定，交接工具以独立 diff 审阅。聚合校验可从交接工具所在检出运行，`--checkouts` 仍指向包含准确获批站点 head 的另一组检出。
+官网 Pages 和生产同步 timer 都跟踪 main。历史 RC 验收固定在 `3f9af645802582fca070a6cae9dec2fb4a8bdea0`，集成候选在当前树另跑构建和镜像验证。正式聚合校验的 `--checkouts` 指向最终获批的准确三仓版本。
 
 ## 重试与恢复 / Recovery
 
@@ -63,10 +63,19 @@ English: Use immutable reviewed commits and verify-only workflows. Verification 
 
 ### 暂存凭据预检 / Staging credential preflight
 
-在受控暂存服务的 systemd 账户下，一次性运行以下命令。沿用同一个经批准的 `LoadCredential` 引用。将参数中的摘要替换为已验收发布交接中 `compatibility.json` 的 SHA-256。
+在有已批准 `LoadCredential` 引用的受控暂存 systemd 账户中，从经审核的候选代码目录执行。`/etc/amber-sync/staging.json` 只在暂存中为 `mirror_private_amberlink_versions` 明确允许 `1.8.0`，并设 `mirror_private_amberlink` 为 `true`。既有服务器的凭据来源路径由账号持有人在其受控环境核对。正式 Release 下载资产 pin 如下。
+
+| 资产 | SHA-256 |
+| --- | --- |
+| `AmberLink-1.8.0-Setup-x64.exe` | `0e6dc561c4fb7aa8171ca43f02efa7fa47be3e3fd0c9c7dbce7ea74576ab7c11` |
+| `AmberLink-1.8.0-Android.apk` | `7d32cfe11ad51fdb61dcc24ba9d64788bbcbca5a7a80893d80fbebaf2b82d8a2` |
+| `compatibility.json` | `904b440dbf2436f0a7dbfa4394ff5a3a038df121f15db3bbaafbb7d30f062754` |
+| `SHA256SUMS.txt` | `fffedbeca2de5742923dd52fe55c91da5991d4629d6e8fe6c4cda6d7233f4e55` |
+
+APK 的已验收正式签名证书 SHA-256 为 `e1c22baec5ac92ede9ffece146b9a0f3b4ffbe333e757613cf9724fd92934293`，应用 ID 为 `io.github.ayr1k.amberlink`，`versionCode` 为 8。镜像继承现有资产字节及签名。
 
 ```sh
-/usr/bin/python3 -B ops/amber_sync.py --config /etc/amber-sync/staging.json verify-private-link 1.8.0 APPROVED_COMPATIBILITY_SHA256
+/usr/bin/python3 -B ops/amber_sync.py --config /etc/amber-sync/staging.json verify-private-link 1.8.0 904b440dbf2436f0a7dbfa4394ff5a3a038df121f15db3bbaafbb7d30f062754
 ```
 
 预检只读 GitHub Release，核对指定版本的四个发行文件并下载到私有临时目录验证。成功事件为 `private_link_verified`。预检不会启动网站构建、切换镜像指针或启用清理。若托管环境缺少凭据引用，只有维护者可在暂存服务中绑定。
@@ -74,3 +83,5 @@ English: Use immutable reviewed commits and verify-only workflows. Verification 
 Run the preflight with the staging service account and approved systemd credential binding. Use the SHA-256 of the accepted compatibility manifest from the handoff. A successful run verifies the four Release assets in private temporary storage and leaves website and mirror state untouched.
 
 上线时先验证官网索引、compatibility.json、签名 APK 和 EXE 均可匿名读取并匹配 SHA-256，再开放依赖方入口。发生异常时停止切换，保留已验证的镜像记录。此次验收不启用镜像清理。
+
+使用 [首次清理预演](RETENTION.md#首次清理预演--first-cleanup-preview) 对同期镜像状态快照检查，不直接对生产运行目录调用会初始化和恢复状态的命令。

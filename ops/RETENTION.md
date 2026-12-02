@@ -13,3 +13,19 @@ Read components.cleanup in normal status or the run_complete event. no_candidate
 恢复命令：cleanup-restore AMBER 1.2.3（同样支持 AmberE、AmberLink）。从隔离区恢复，或从已验证的原始资产还原。已恢复版本加入保护列表。服务中断后检查 status 和计划 JSON，重新 run 继续已有事务；异常文件交由维护者核对。历史 /downloads/、站点构建、Pages 回滚目录和 GitHub Release 独立于回收目录。
 
 From a clean checkout run the temporary-directory tests above. On the server use status and cleanup-preview first. After policy approval, cleanup-enable opts the existing timer in once. cleanup-disable pauses future actions. A batch covers at most two versions. Each isolated version waits at least 24 hours, then references and recovery bytes are verified again. Use cleanup-restore PRODUCT VERSION to restore and pin a version. Review private/plans and structured logs after an interruption.
+
+## 首次清理预演 / First cleanup preview
+
+使用同一时点、独立可写的镜像快照。快照应包含 `private/state.json`、`private/status.json`、`private/staging`、`private/quarantine` 和 `public`，保留相对链接、当前与回滚版本目录及索引。将私有快照配置的 `root` 指向快照根目录，不共用生产镜像目录。验证快照内链接不会指向生产目录，且没有未完成的网站发布恢复记录。不要从不同轮次拼接状态或索引。
+
+从通过审查的代码目录运行以下命令，`AMBER_RETENTION_SNAPSHOT_CONFIG` 指向上述私有快照配置。若快照含已获准的私有 AmberLink 版本，预演恢复来源时同样需要服务的只读 `LoadCredential` 引用。
+
+```sh
+: "${AMBER_RETENTION_SNAPSHOT_CONFIG:?set the reviewed snapshot config path}"
+/usr/bin/python3 -B ops/amber_sync.py --config "$AMBER_RETENTION_SNAPSHOT_CONFIG" status
+/usr/bin/python3 -B ops/amber_sync.py --config "$AMBER_RETENTION_SNAPSHOT_CONFIG" cleanup-preview
+```
+
+程序会写快照下的私有计划并用临时文件核验原始恢复来源。人工复核计划中的 `candidates`、`actions`、`skip`、`outcome`，确认候选只来自受管理镜像，动作都是 `verified-preview`。逐项核对每产品最近五个已验证正式版，线上与回滚页面、当轮同步前后索引、未完成同步、人工恢复保护，任何不一致都保留预演模式。若快照尚未包含 1.8.0 或上线后引用有变化，在实际首次启用前用更新的同期快照再验证。保留 2 GiB 预留空间、至少 24 小时隔离和到期后的上游字节再验证。
+
+Use a point-in-time writable snapshot, separate from production. Both commands initialize and may recover website state. The preview writes a private report and verifies recovery bytes in temporary storage. Review the report against the live and rollback references, including the index before and after the last successful sync. Cleanup enablement is separate from preview.

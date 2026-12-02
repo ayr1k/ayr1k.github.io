@@ -14,20 +14,14 @@ jobs:
         if: hashFiles('release/tools/verify_release.py') != ''
         run: python3 -m unittest discover -s release/tools/tests -v
       - name: Resolve the cross-repository candidate handoff
-        if: hashFiles('release/1.8.0/candidate.json') != ''
+        if: github.head_ref == 'codex/1.8.0-site-rc' || github.head_ref == 'codex/1.8.0-release-preparation'
         env:
-          BASE_REF: ${{ github.base_ref }}
-          CANDIDATE_SHA: ${{ github.event.pull_request.base.sha }}
+          ACCEPTED_SITE_RC: 3f9af645802582fca070a6cae9dec2fb4a8bdea0
         run: |
-          if [[ "$BASE_REF" == 'codex/1.8.0-site-rc' ]]; then
-            # Review the handoff separately without telling the historical verifier
-            # that this tool-only head is the previously accepted website.
-            git merge-base --is-ancestor "$CANDIDATE_SHA" HEAD
-            git worktree add --detach "$RUNNER_TEMP/reviewed-candidate" "$CANDIDATE_SHA"
-            python3 "$RUNNER_TEMP/reviewed-candidate/release/1.8.0/verify.py" --output resolved-candidate.json
-          else
-            python3 release/1.8.0/verify.py --output resolved-candidate.json
-          fi
+          git merge-base --is-ancestor "$ACCEPTED_SITE_RC" HEAD
+          git diff --exit-code "$ACCEPTED_SITE_RC" HEAD -- release/1.8.0/
+          git worktree add --detach "$RUNNER_TEMP/reviewed-candidate" "$ACCEPTED_SITE_RC"
+          python3 "$RUNNER_TEMP/reviewed-candidate/release/1.8.0/verify.py" --output resolved-candidate.json
       - uses: actions/upload-artifact@v4
         if: hashFiles('resolved-candidate.json') != ''
         with:
