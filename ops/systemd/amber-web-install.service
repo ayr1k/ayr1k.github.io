@@ -1,7 +1,8 @@
 [Unit]
 Description=AMBER dependency installation through restricted registry egress
 Requires=amber-fetch-proxy.socket
-After=amber-fetch-proxy.socket
+After=amber-fetch-proxy.socket amber-web-netns.service
+BindsTo=amber-web-netns.service
 
 [Service]
 Type=oneshot
@@ -11,6 +12,7 @@ UMask=0027
 RootDirectory=/srv/amber-web-build-jail
 MountAPIVFS=yes
 PrivateNetwork=yes
+NetworkNamespacePath=/run/amber-web-netns/install
 BindReadOnlyPaths=/usr /opt/amber-web-tools:/tools /srv/amber-web-requests:/requests
 BindReadOnlyPaths=/etc/ssl/certs /run/amber-fetch-proxy:/proxy
 BindPaths=/srv/amber-web-build:/build

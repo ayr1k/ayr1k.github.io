@@ -1,0 +1,23 @@
+[Unit]
+Description=AMBER website worker network namespace pins
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+RuntimeDirectory=amber-web-netns
+RuntimeDirectoryMode=0700
+UMask=0077
+# These bind mounts must live in the host mount namespace for systemd to join.
+# Only fixed system tools run here. Project code still runs in the worker units.
+PrivateMounts=no
+CapabilityBoundingSet=CAP_SYS_ADMIN CAP_NET_ADMIN
+NoNewPrivileges=yes
+ExecStartPre=/usr/bin/test ! -e /run/amber-web-netns/install
+ExecStartPre=/usr/bin/test ! -e /run/amber-web-netns/offline
+ExecStart=/usr/bin/touch /run/amber-web-netns/install /run/amber-web-netns/offline
+ExecStart=/usr/bin/unshare --net=/run/amber-web-netns/install -- /usr/sbin/ip link set dev lo up
+ExecStart=/usr/bin/unshare --net=/run/amber-web-netns/offline -- /usr/sbin/ip link set dev lo up
+ExecStopPost=-/usr/bin/umount /run/amber-web-netns/offline
+ExecStopPost=-/usr/bin/umount /run/amber-web-netns/install
+TimeoutStartSec=30s
+TimeoutStopSec=30s
