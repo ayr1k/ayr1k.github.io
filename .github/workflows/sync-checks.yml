@@ -45,10 +45,36 @@ jobs:
         run: bash ops/tests/provision_ci_worker.sh "$RUNNER_TEMP/amber-tools"
       - name: Verify real isolated install, build, tests and filesystem boundary
         run: python3 ops/tests/validate_sandbox.py --scratch "$RUNNER_TEMP/amber-sandbox-validation"
+      - name: Verify worker receipts match two independently pinned namespaces
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(systemctl show -p SubState --value amber-web-netns.service)" = exited
+          test "$(systemctl show -p MainPID --value amber-web-netns.service)" = 0
+          test "$(sudo stat -f -c %T /run/amber-web-netns/install)" = nsfs
+          test "$(sudo stat -f -c %T /run/amber-web-netns/offline)" = nsfs
+          export INSTALL_NETNS="$(sudo stat -Lc 'net:[%i]' /run/amber-web-netns/install)"
+          export OFFLINE_NETNS="$(sudo stat -Lc 'net:[%i]' /run/amber-web-netns/offline)"
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          request = json.loads(Path("/srv/amber-web-requests/request.json").read_text())
+          result = json.loads((Path("/srv/amber-web-build/results") / request["id"] / "result.json").read_text())
+          install = os.environ["INSTALL_NETNS"]
+          offline = os.environ["OFFLINE_NETNS"]
+          host = os.readlink("/proc/self/ns/net")
+          assert len({install, offline, host}) == 3
+          assert result["ok"] is True
+          assert result["network"]["install"]["namespace"] == install
+          assert result["network"]["build"]["namespace"] == offline
+          print("Both kernel network namespace pins match the real worker receipts after both workers exited.")
+          PY
       - name: Show isolated test diagnostics on failure
         if: failure()
         run: |
-          sudo journalctl -u amber-web-install.service -u amber-web-build.service -u amber-fetch-proxy.service -n 100 --no-pager
+          sudo journalctl -u amber-web-install.service -u amber-web-build.service -u amber-web-netns.service -u amber-fetch-proxy.service -n 100 --no-pager
           sudo find /srv/amber-web-build/work -name command-failure.log -type f -exec tail -c 8000 {} \;
   verify:
     runs-on: ubuntu-24.04

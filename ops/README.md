@@ -85,11 +85,11 @@ sha256sum "$backup/server-download-buttons.patch" "$backup/original-html.tar.gz"
 
 ## 安装（独立审查及用户验收后，由管理员操作）
 
-先确认 Python 3.12+、git、ca-certificates 和 systemd 已安装；缺少时通过 Ubuntu 官方软件源安装。不需要 bubblewrap 或允许非特权用户命名空间，也不修改 AppArmor、防火墙或 SSH。真实 Ubuntu 24.04 CI 已发现非特权 UID 映射被拒绝，因此实现使用 root 管理的固定 systemd 单元创建挂载根目录，再以独立非 root 账户运行构建。
+先确认 Python 3.12+、git、ca-certificates、util-linux、iproute2 和 systemd 已安装；缺少时通过 Ubuntu 官方软件源安装。不需要 bubblewrap 或允许非特权用户命名空间，也不修改 AppArmor、防火墙或 SSH。真实 Ubuntu 24.04 CI 已发现非特权 UID 映射被拒绝，因此实现使用 root 管理的固定 systemd 单元创建挂载根目录，再以独立非 root 账户运行构建。
 
 `amber-sync` 只向固定请求文件写入随机 job ID、固定提交、源码 tar 摘要和页面版本引用。`amber-web-build.path` 监听该文件，启动 root 拥有的固定 `amber-web-build.service`，以 `amber-build` 身份进入 RootDirectory。源码 tar 在运行前验证摘要并安全提取；构建账户看不到同步私有状态、镜像、主目录、SSH 或证书。仅 `/build` 可写，`/requests` 和 `/usr`、`/tools` 只读；服务终止时 systemd 杀死所有子进程。同步账户等待服务完全结束，逐文件核验结果及副本摘要，再发布自己的副本。服务账户没有启动任意 systemd 单元或执行 sudo 的权限。
 
-依赖安装使用 `--frozen-lockfile --ignore-scripts --ignore-pnpmfile`；所有 pnpm 调用（包括版本查询）都禁用项目 pnpmfile。依赖安装与构建/测试由两个独立 systemd 单元串行执行，各自有独立网络命名空间。固定 Node 24.22.1 / pnpm 11.25.0；更改版本必须同步工具安装、源码 pin、单元挂载和测试。main 不会在同步服务宿主上执行 pnpm。
+依赖安装使用 `--frozen-lockfile --ignore-scripts --ignore-pnpmfile`；所有 pnpm 调用（包括版本查询）都禁用项目 pnpmfile。依赖安装与构建/测试由两个独立 systemd 单元串行执行。`amber-web-netns.service` 用两个仅含回环设备的内核句柄，同时固定两阶段的网络命名空间。准备单元执行固定系统工具后退出。安装与构建服务通过各自的 `NetworkNamespacePath` 加入，原有文件系统限制、代理挂载、套接字限制和相异 namespace 收据校验继续生效。固定 Node 24.22.1 / pnpm 11.25.0；更改版本必须同步工具安装、源码 pin、单元挂载和测试。main 不会在同步服务宿主上执行 pnpm。
 ```sh
 # 在本 PR 的全新、已审核检出目录中；不要使用旧生产工作副本。
 python3 ops/bootstrap_tools.py "$HOME/amber-tools-candidate"
@@ -117,13 +117,13 @@ sudo ln -s usr/bin /srv/amber-web-build-jail/bin
 sudo ln -s usr/sbin /srv/amber-web-build-jail/sbin
 sudo ln -s usr/lib /srv/amber-web-build-jail/lib
 sudo ln -s usr/lib64 /srv/amber-web-build-jail/lib64
-sudo install -o root -g root -m 644 ops/systemd/amber-web-build.service ops/systemd/amber-web-build.path ops/systemd/amber-web-install.service ops/systemd/amber-fetch-proxy.service ops/systemd/amber-fetch-proxy.socket /etc/systemd/system/
+sudo install -o root -g root -m 644 ops/systemd/amber-web-build.service ops/systemd/amber-web-build.path ops/systemd/amber-web-install.service ops/systemd/amber-web-netns.service ops/systemd/amber-fetch-proxy.service ops/systemd/amber-fetch-proxy.socket /etc/systemd/system/
 sudo systemctl daemon-reload
 sudo systemctl start amber-fetch-proxy.socket
 sudo systemctl start amber-web-build.path
 ```
 
-如用户或目录已存在，先核对归属及内容，不能直接覆盖。所有 public/private/staging/quarantine/site-sets 必须在同一文件系统；Nginx 的 www-data 只需 public 的读取和目录穿越权限。服务账户不能修改 root 拥有的程序、配置或工具。需要安装更新版程序时先停止 timer/service 和 amber-web-build.path/amber-web-build.service/amber-web-install.service/amber-fetch-proxy.socket/amber-fetch-proxy.service，备份旧程序和状态，再只替换审核过的程序文件。
+如用户或目录已存在，先核对归属及内容，不能直接覆盖。所有 public/private/staging/quarantine/site-sets 必须在同一文件系统；Nginx 的 www-data 只需 public 的读取和目录穿越权限。服务账户不能修改 root 拥有的程序、配置或工具。需要安装更新版程序时先停止 timer/service 和 amber-web-build.path/amber-web-build.service/amber-web-install.service/amber-web-netns.service/amber-fetch-proxy.socket/amber-fetch-proxy.service，备份旧程序和状态，再只替换审核过的程序文件。
 
 容量预算：按 1.7.4 规模，两产品五版本的受支持包约 **6.4 GiB**，另需保留旧站点/旧包、隔离版本、构建与诊断目录、至少 2 GiB 构建预算和 2 GiB 空间余量；构建服务自身还检查其所在文件系统至少有 4 GiB 可用。建议首次回填前有至少 15 GiB 可用空间，实际按磁盘和保留量核算；程序每次下载/发布仍检查空间。修改 reserve 不得低于实际系统/日志需要。
 

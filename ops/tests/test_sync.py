@@ -612,6 +612,13 @@ class WorkerProtocolTests(unittest.TestCase):
                     worker.accept_result(self.engine,self.results,self.job_id,self.commit,self.pins)
                 self.result[field] = original
 
+    def test_same_network_namespace_refused_despite_valid_phase_receipts(self):
+        self.result['network']['build']['namespace'] = self.result['network']['install']['namespace']
+        self.write_result()
+        with self.assertRaisesRegex(sync.SyncError, 'BUILD_NETWORK_RECEIPT_MISSING'):
+            worker.accept_result(self.engine, self.results, self.job_id, self.commit, self.pins)
+        self.assertFalse(list((self.engine.private / 'staging').iterdir()))
+
     def test_wrong_page_pins_refused(self):
         self.result['pins'] = {'AMBER':['9.0.0']}
         self.write_result()

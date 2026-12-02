@@ -26,7 +26,7 @@ sudo ln -s usr/bin /srv/amber-web-build-jail/bin
 sudo ln -s usr/sbin /srv/amber-web-build-jail/sbin
 sudo ln -s usr/lib /srv/amber-web-build-jail/lib
 sudo ln -s usr/lib64 /srv/amber-web-build-jail/lib64
-sudo install -m 644 ops/systemd/amber-web-build.service ops/systemd/amber-web-build.path ops/systemd/amber-web-install.service ops/systemd/amber-fetch-proxy.service ops/systemd/amber-fetch-proxy.socket /etc/systemd/system/
+sudo install -m 644 ops/systemd/amber-web-build.service ops/systemd/amber-web-build.path ops/systemd/amber-web-install.service ops/systemd/amber-web-netns.service ops/systemd/amber-fetch-proxy.service ops/systemd/amber-fetch-proxy.socket /etc/systemd/system/
 sudo systemctl daemon-reload
 sudo systemctl start amber-fetch-proxy.socket
 sudo systemctl start amber-web-build.path

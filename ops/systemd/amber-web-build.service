@@ -1,7 +1,8 @@
 [Unit]
 Description=AMBER isolated static website builder
 Requires=amber-web-install.service
-After=amber-web-install.service
+After=amber-web-install.service amber-web-netns.service
+BindsTo=amber-web-netns.service
 
 [Service]
 Type=oneshot
@@ -11,6 +12,7 @@ UMask=0027
 RootDirectory=/srv/amber-web-build-jail
 MountAPIVFS=yes
 PrivateNetwork=yes
+NetworkNamespacePath=/run/amber-web-netns/offline
 BindReadOnlyPaths=/usr /opt/amber-web-tools:/tools /srv/amber-web-requests:/requests
 BindPaths=/srv/amber-web-build:/build
 ReadWritePaths=/build
