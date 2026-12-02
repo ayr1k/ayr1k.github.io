@@ -10,6 +10,9 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
+      - name: Test the fixed-source release verifier
+        if: hashFiles('release/tools/verify_release.py') != ''
+        run: python3 -m unittest discover -s release/tools/tests -v
       - name: Resolve the cross-repository candidate handoff
         if: hashFiles('release/1.8.0/candidate.json') != ''
         run: python3 release/1.8.0/verify.py --output resolved-candidate.json
