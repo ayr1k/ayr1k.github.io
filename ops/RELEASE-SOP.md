@@ -54,3 +54,11 @@ Link 的 docs/PUBLIC-DISCLOSURE.md 和 tools/audit_history.py 给出完整可达
 官网使用 current/previous 回滚机制，并核对跟踪 main 的 timer，避免自动重新部署故障版本。镜像用 cleanup-disable 暂停，cleanup-restore PRODUCT VERSION 恢复并保护；保留 2 GiB 预留，不足则安全阻塞并待下次重试。不得删除 GitHub 原始 Release、历史下载、构建物或回滚目录。
 
 English: Use immutable reviewed commits and verify-only workflows. Verification APKs have a separate ID and disposable certificate. Stable signing requires the maintainer-controlled protected environment and dedicated runner; no production key is requested in chat. The aggregate verifier binds source, assets, compatibility and measured APK identity. Publication, website cutover and first cleanup enablement retain their separate approvals. Inspect destination state before retry; conflicting same-version bytes stop the operation.
+
+### AmberLink 独立公开下载
+
+客户端和官网共用公开的 /mirror/v1/index.json。AmberLink 对应版本必须同时列出 EXE、APK 和带独立摘要的 compatibility.json。签名后先在私有仓库准备只含已授权发行资产的稳定 Release。确认每项摘要后，由维护者在受控同步服务上单独批准此发行方式，再启用 mirror_private_amberlink，并在 mirror_private_amberlink_versions 逐项列出获准版本（例如 ["1.8.0"]）。保留仍在发行的获准版本。保持旧源码历史私有。
+
+镜像服务支持通过 systemd 的 LoadCredential 加载名为 amberlink-mirror-github 的凭据。权限只需对 ayr1k/amberLink 的只读 Contents，并应与公开发布权限分开管理。凭据始终由维护者保管。同步器只向该仓库的 GitHub Releases API 提交该凭据，跨域下载不会转发它。不要把凭据放进配置 JSON、命令行、Git 或日志。保持默认关闭直到明确批准。若私有 Release 含有额外文件，应先核对镜像的资产白名单，确保没有未批准的附件。
+
+上线时先验证官网索引、compatibility.json、签名 APK 和 EXE 均可匿名读取并匹配 SHA-256，再开放依赖方入口。发生异常时停止切换，保留已验证的镜像记录。此次验收不启用镜像清理。

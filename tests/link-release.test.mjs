@@ -2,16 +2,26 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createHash} from 'node:crypto';
 import {linkRelease,verifiedMirror} from '../src/link-release.js';
-test('readiness requires the exact independently reported bytes',async()=>{
- const bytes='release fixture',sha=createHash('sha256').update(bytes).digest('hex'),version='1.8.0';
- const assets=['Setup-x64.exe','Android.apk'].map(s=>{const name='AmberLink-'+version+'-'+s;return {name,state:'uploaded',size:bytes.length,digest:'sha256:'+sha,browser_download_url:'https://github.com/ayr1k/amberLink/releases/download/v'+version+'/'+name};});
- const release={tag_name:'v'+version,assets,draft:false,prerelease:false};
- const {files}=await linkRelease(async()=>Response.json(release));
- const file=files[0],path='/mirror/v1/amberlink/'+version+'/'+file.name;
- const index={schema:1,products:{AmberLink:{repo:'ayr1k/amberLink',versions:{[version]:{files:{[file.name]:{path,sha256:sha,size:bytes.length}}}}}}};
- const server=body=>async url=>url.endsWith('index.json')?Response.json(index):new Response(body);
- assert.equal(await (await verifiedMirror(version,file,server(bytes))).text(),bytes);
- await assert.rejects(verifiedMirror(version,file,server(bytes.toUpperCase())),/checksum/);
- await assert.rejects(verifiedMirror(version,file,server('')),/incomplete/);
- await assert.rejects(linkRelease(async()=>Response.json({...release,prerelease:true})));
+
+test('the anonymous AMBER feed requires both installers and rejects damaged bytes',async()=>{
+ const bytes='release fixture',sha=createHash('sha256').update(bytes).digest('hex'),version='1.8.10';
+ const prefix='/mirror/v1/amberlink/'+version+'/';
+ const files=Object.fromEntries(['Setup-x64.exe','Android.apk'].map(s=>{
+  const name='AmberLink-'+version+'-'+s;return [name,{path:prefix+name,sha256:sha,size:bytes.length}];
+ }));
+ const compatibility={path:prefix+'compatibility.json',sha256:sha,size:bytes.length};
+ const editions={repo:'ayr1k/amberLink',versions:{'1.8.9':{},[version]:{files,compatibility}}};
+ const index={schema:1,products:{AmberLink:editions}};
+ const fetchFixture=body=>async (url,options)=>{
+  assert.ok(url.startsWith('https://amber.ayuki-ayr1k.com/mirror/v1/'));
+  assert.equal(options.credentials,'omit');
+  return url.endsWith('index.json')?Response.json(index):new Response(body);
+ };
+ const {files:[file],version:latest}=await linkRelease(fetchFixture(bytes));
+ assert.equal(latest,version);
+ assert.equal(await (await verifiedMirror(version,file,fetchFixture(bytes))).text(),bytes);
+ await assert.rejects(verifiedMirror(version,file,fetchFixture(bytes.toUpperCase())),/checksum/);
+ await assert.rejects(verifiedMirror(version,file,fetchFixture('')),/incomplete/);
+ delete editions.versions[version].compatibility;
+ await assert.rejects(linkRelease(fetchFixture(bytes)));
 });

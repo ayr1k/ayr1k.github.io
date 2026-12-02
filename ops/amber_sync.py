@@ -25,6 +25,11 @@ import uuid
 
 PRODUCTS = {"AMBER": "ayr1k/amber-launcher", "AmberE": "ayr1k/AmberE", "AmberLink": "ayr1k/amberLink"}
 WEBSITE = "ayr1k/ayr1k.github.io"
+LINK_REPO = PRODUCTS["AmberLink"]
+LINK_RELEASE_PATH = re.compile(
+    rf"/repos/{re.escape(LINK_REPO)}/releases(?:/[1-9][0-9]*(?:/assets)?|/assets/[1-9][0-9]*)?\Z")
+LINK_BROWSER_ASSET = re.compile(
+    rf"https://github\.com/{re.escape(LINK_REPO)}/releases/download/v[0-9.]+/[A-Za-z0-9.\-]+\Z")
 VERSION = re.compile(r"(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\Z")
 SHA = re.compile(r"[a-f0-9]{64}\Z")
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9.\-]*\Z")
@@ -166,17 +171,25 @@ class SafeRedirect(urllib.request.HTTPRedirectHandler):
 
 
 class GitHub:
-    def __init__(self, cache):
+    def __init__(self, cache, private_link_token=None):
         self.cache = cache
-        # Public repos need no token. No proxy credentials or user netrc involved.
+        self.private_link_token = private_link_token
+        # No proxy credentials or user netrc. If enabled, scope the service
+        # credential to the exact private AmberLink releases API.
         self.http = urllib.request.build_opener(urllib.request.ProxyHandler({}), SafeRedirect())
 
     def open(self, url, headers=None):
         trusted_url(url)
         for attempt in range(3):
             try:
-                return self.http.open(urllib.request.Request(url, headers={
-                    "User-Agent": "AMBER-public-mirror/1", **(headers or {})}), timeout=30)
+                request = urllib.request.Request(url, headers={
+                    "User-Agent": "AMBER-public-mirror/1", **(headers or {})})
+                destination = urllib.parse.urlsplit(url)
+                if (self.private_link_token and destination.hostname == "api.github.com"
+                        and LINK_RELEASE_PATH.fullmatch(destination.path)):
+                    # urllib deliberately omits unredirected headers from redirect requests.
+                    request.add_unredirected_header("Authorization", "Bearer " + self.private_link_token)
+                return self.http.open(request, timeout=30)
             except urllib.error.HTTPError as exc:
                 if exc.code == 304:
                     raise
@@ -240,10 +253,15 @@ class GitHub:
 
     def download(self, asset, destination):
         """Restart bounded failed transfers; never append or execute payloads."""
+        url, headers = asset["url"], None
+        if self.private_link_token and LINK_BROWSER_ASSET.fullmatch(url):
+            require(type(asset["id"]) is int and asset["id"] > 0, "INVALID_ASSET_ID")
+            url = f"https://api.github.com/repos/{LINK_REPO}/releases/assets/{asset['id']}"
+            headers = {"Accept": "application/octet-stream", "X-GitHub-Api-Version": "2022-11-28"}
         for attempt in range(3):
             started = time.monotonic()
             try:
-                with self.open(asset["url"]) as response, destination.open("wb") as output:
+                with self.open(url, headers) as response, destination.open("wb") as output:
                     length = response.headers.get("Content-Length")
                     require(length is None or length == str(asset["size"]), "DOWNLOAD_SIZE_HEADER")
                     size, sha = 0, hashlib.sha256()
@@ -378,6 +396,32 @@ def check_release_checksums(directory, record):
                 require(checksums.get(filename) == asset["sha256"], "CHECKSUM_METADATA_CONFLICT")
 
 
+def approved_private_link_versions(config):
+    enabled = config.get("mirror_private_amberlink", False)
+    require(type(enabled) is bool, "INVALID_PRIVATE_LINK_CONFIG")
+    if not enabled:
+        return None
+    versions = config.get("mirror_private_amberlink_versions")
+    require(isinstance(versions, list) and versions, "AMBERLINK_MIRROR_VERSIONS_REQUIRED")
+    for version in versions:
+        key(version)
+    require(len(set(versions)) == len(versions), "DUPLICATE_AMBERLINK_MIRROR_VERSION")
+    return frozenset(versions)
+
+
+def configured_private_link_token():
+    directory = os.environ.get("CREDENTIALS_DIRECTORY")
+    require(directory and Path(directory).is_absolute(), "AMBERLINK_MIRROR_CREDENTIAL_REQUIRED")
+    try:
+        file = confined(Path(directory), "amberlink-mirror-github")
+        require(file.is_file() and file.stat().st_size <= 1024, "AMBERLINK_MIRROR_CREDENTIAL_REQUIRED")
+        token = file.read_text(encoding="ascii").strip()
+    except (OSError, UnicodeError):
+        raise SyncError("AMBERLINK_MIRROR_CREDENTIAL_REQUIRED") from None
+    require(re.fullmatch(r"[A-Za-z0-9_]{20,512}", token), "INVALID_AMBERLINK_MIRROR_CREDENTIAL")
+    return token
+
+
 class Engine:
     def __init__(self, config, github=None):
         self.config = config
@@ -393,7 +437,9 @@ class Engine:
         self.private = self.root / "private"
         self.public = self.root / "public"
         self.state_path = confined(self.root, "private/state.json")
-        self.api = github or GitHub(self.private / "cache")
+        self.private_link_versions = approved_private_link_versions(config)
+        self.api = github or GitHub(self.private / "cache",
+                                    configured_private_link_token() if self.private_link_versions else None)
         self.state = self.read_state()
         from site_builder import recover_website
         recover_website(self)
@@ -435,7 +481,12 @@ class Engine:
             files = {name: {"size": a["size"], "sha256": a["sha256"],
                             "path": f"/mirror/v1/{product.lower()}/{version}/{name}"}
                      for name, a in record["release"]["files"].items() if a["installer"]}
-            products[product]["versions"][version] = {"files": files}
+            row = {"files": files}
+            compatibility = record["release"]["files"].get("compatibility.json")
+            if product == "AmberLink" and compatibility and 0 < compatibility["size"] <= 64_000:
+                row["compatibility"] = {"size": compatibility["size"], "sha256": compatibility["sha256"],
+                                        "path": f"/mirror/v1/amberlink/{version}/compatibility.json"}
+            products[product]["versions"][version] = row
         atomic_json(confined(self.root, "public/mirror/index.json"),
                     {"schema": 1, "products": products}, 0o644)
 
@@ -490,6 +541,9 @@ class Engine:
 
     def sync_product(self, product):
         releases = select_releases(self.api.releases(PRODUCTS[product]))
+        if product == "AmberLink" and self.private_link_versions is not None:
+            releases = {version: release for version, release in releases.items()
+                        if version in self.private_link_versions}
         if product == "AmberLink" and not releases and not any(r["product"] == product for r in self.state["records"].values()):
             return
         require(releases, "NO_STABLE_RELEASES")

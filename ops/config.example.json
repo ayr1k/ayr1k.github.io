@@ -7,5 +7,7 @@
   "activation_receipt": "/etc/amber-sync/activation.json",
   "reserve_bytes": 2147483648,
   "build_budget_bytes": 2147483648,
-  "backfill_per_run": 1
+  "backfill_per_run": 1,
+  "mirror_private_amberlink": false,
+  "mirror_private_amberlink_versions": []
 }

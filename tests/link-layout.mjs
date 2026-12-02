@@ -16,8 +16,7 @@ try{
   await context.addInitScript(lang=>localStorage.setItem('amber-site-language',lang),language);
   await context.route('**/*',async route=>{
    const url=new URL(route.request().url()),path=url.pathname;
-   if(url.hostname==='api.github.com')return route.fulfill({status:offline?503:200,json:{tag_name:'v'+version,draft:false,prerelease:false,assets}});
-   if(path.endsWith('/mirror/v1/index.json'))return route.fulfill({json:{schema:1,products:{AmberLink:{repo:'ayr1k/amberLink',versions:{[version]:{files}}}}}});
+   if(path.endsWith('/mirror/v1/index.json'))return route.fulfill({status:offline?503:200,json:{schema:1,products:{AmberLink:{repo:'ayr1k/amberLink',versions:{[version]:{files,compatibility:{path:'/mirror/v1/amberlink/'+version+'/compatibility.json',size:bytes.length,sha256:sha}}}}}}});
    if(path.startsWith('/mirror/'))return route.fulfill({body:broken?Buffer.alloc(bytes.length):bytes});
    if(url.hostname!==host)return route.abort();
    const file=resolve(root,'.'+(path==='/'?'/index.html':path));if(!file.startsWith(root+sep))return route.abort();
@@ -31,8 +30,8 @@ try{
   }
   const cards=page.locator('.link-artifact');broken=true;await cards.first().getByRole('button').click();await cards.first().getByRole('status').waitFor();await capture('mirror-error');
   broken=false;await cards.first().getByRole('button').click();await cards.first().locator('a[download]').waitFor();await capture('verified');
-  offline=true;await page.reload();await page.getByText(/GitHub 暂不可用|GitHub is unavailable/).first().waitFor();await capture('cached-release');
-  await page.evaluate(()=>localStorage.removeItem('amberlink-verified-release-v1'));await page.reload();await page.locator('.link-release section[role=status]').waitFor();await capture('unavailable');
+  offline=true;await page.reload();await page.getByText(/官网暂不可用|The AMBER feed is unavailable/).first().waitFor();await capture('cached-release');
+  await page.evaluate(()=>localStorage.removeItem('amberlink-mirror-release-v1'));await page.reload();await page.locator('.link-release section[role=status]').waitFor();await capture('unavailable');
   await page.goto('https://'+host+'/#/sdk/2.0');await page.locator('.link-release a').first().waitFor();await capture('sdk');await page.locator('.link-release a').first().click();await page.getByText(/bulk.bin/).first().waitFor();
   await context.close();
  }

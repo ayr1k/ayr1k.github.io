@@ -97,6 +97,49 @@ class SyncTests(unittest.TestCase):
             self.assertEqual(sync.digest(path), entry["sha256"])
         self.assertNotIn("1.7.4", manifest["products"]["AmberE"]["versions"])
 
+    def test_amberlink_manifest_has_compatibility_metadata(self):
+        self.add_sync("AmberLink", "1.8.10")
+        self.engine.manifest()
+        index = json.loads((self.root / "public/mirror/index.json").read_text())
+        row = index["products"]["AmberLink"]["versions"]["1.8.10"]
+        entry = row["compatibility"]
+        self.assertEqual(entry["path"], "/mirror/v1/amberlink/1.8.10/compatibility.json")
+        self.assertEqual(entry["sha256"], hashlib.sha256(b"{}").hexdigest())
+        self.assertEqual(set(row["files"]), {"AmberLink-1.8.10-Setup-x64.exe", "AmberLink-1.8.10-Android.apk"})
+
+    def test_private_link_token_is_scoped_and_never_redirected(self):
+        api = sync.GitHub(self.root, "fixture_only_token_123456789")
+        requests = []
+        api.http = type("FakeTransport", (), {"open": lambda self, r, timeout: requests.append(r)})()
+        prefix = "https://api.github.com/repos/"
+        for path in ("ayr1k/amberLink/releases?per_page=100", "ayr1k/amberLink/releases/assets/123",
+                     "ayr1k/amberLink/contents/README.md", "ayr1k/amber-launcher/releases"):
+            api.open(prefix + path)
+        self.assertEqual([r.has_header("Authorization") for r in requests], [True, True, False, False])
+        redirected = sync.SafeRedirect().redirect_request(
+            requests[1], None, 302, "Found", {}, "https://release-assets.githubusercontent.com/fixture")
+        self.assertFalse(redirected.has_header("Authorization"))
+        digest = hashlib.sha256(b"asset").hexdigest()
+        with patch.object(api, "open", return_value=type("Body", (io.BytesIO,), {"headers": {}})(b"asset")) as opened:
+            api.download({"url": "https://github.com/ayr1k/amberLink/releases/download/v1.8.10/compatibility.json",
+                          "id": 123, "size": 5, "sha256": digest}, self.root / "asset")
+        self.assertEqual(opened.call_args.args[0], prefix + "ayr1k/amberLink/releases/assets/123")
+        self.assertEqual(opened.call_args.args[1]["Accept"], "application/octet-stream")
+
+    def test_private_link_sync_publishes_only_approved_versions(self):
+        self.api.add("AmberLink", "1.8.10")
+        self.api.add("AmberLink", "1.8.11")
+        cfg = dict(self.config, mirror_private_amberlink=True)
+        with self.assertRaisesRegex(sync.SyncError, "AMBERLINK_MIRROR_VERSIONS_REQUIRED"):
+            sync.Engine(cfg, self.api)
+        cfg["mirror_private_amberlink_versions"] = ["1.8.10"]
+        engine = sync.Engine(cfg, self.api)
+        engine.sync_product("AmberLink")
+        engine.manifest()
+        index = json.loads((self.root / "public/mirror/index.json").read_text())
+        self.assertEqual(list(index["products"]["AmberLink"]["versions"]), ["1.8.10"])
+        self.assertFalse((self.root / "public/mirror/amberlink/1.8.11").exists())
+
     def test_no_update_does_not_redownload(self):
         self.add_sync()
         count = self.api.downloads
