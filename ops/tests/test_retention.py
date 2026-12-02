@@ -1,10 +1,12 @@
 import json
+import shutil
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 from test_sync import FakeAPI
 import amber_sync as sync
 import retention
+from audit_staging import classify
 from tempfile import TemporaryDirectory
 
 class RetentionTest(unittest.TestCase):
@@ -71,6 +73,33 @@ class RetentionTest(unittest.TestCase):
         retention.restore(self.e,'AMBER','1.0.1')
         sync.inventory(src,record['release'])
         self.assertNotIn(self.ident,self.run_gc()['candidates'])
+    def test_legacy_mirror_and_staging_block_cleanup_without_moving_data(self):
+        source=retention.public(self.e,self.e.state['records'][self.ident])
+        self.status['components'].pop('AmberLink')
+        report=self.run_gc(dry=True)
+        self.assertEqual((report['outcome'],report['skip']),('skipped','LEGACY_MIRROR_STATUS'))
+        self.status['components']['AmberLink']={'ok':True}
+        index_path=self.e.public/'mirror'/'index.json'
+        index=json.loads(index_path.read_text())
+        legacy=json.loads(index_path.read_text())
+        legacy['products'].pop('AmberLink')
+        index_path.write_text(json.dumps(legacy))
+        report=self.run_gc(dry=True)
+        self.assertEqual((report['outcome'],report['skip']),('skipped','LEGACY_MIRROR_INDEX'))
+        index_path.write_text(json.dumps(index))
+        duplicate=self.e.private/'staging'/('a'*32)
+        shutil.copytree(source,duplicate)
+        unknown=self.e.private/'staging'/('b'*32)
+        unknown.mkdir()
+        report=self.run_gc(dry=True)
+        self.assertEqual(report['skip'],'STAGING_REVIEW_REQUIRED')
+        self.assertEqual(report['staging_entries'],2)
+        self.assertEqual(report['actions'],[])
+        self.assertEqual(classify(self.e,duplicate)['outcome'],'verified_duplicate')
+        self.assertEqual(classify(self.e,unknown)['outcome'],'receipt_missing_or_unsafe')
+        self.e.state['records'][self.ident]['status']='pending'
+        self.assertEqual(classify(self.e,duplicate)['outcome'],'pending_with_verified_public')
+        self.assertTrue(source.is_dir() and duplicate.is_dir() and unknown.is_dir())
     def test_link_purge_restart_releases_allocated_blocks(self):
         import hashlib
         import shutil

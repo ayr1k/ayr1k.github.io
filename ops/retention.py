@@ -29,7 +29,11 @@ def policy(engine, enabled):
 
 def index_refs(engine):
     index=json.loads(confined(engine.root,'public/mirror/index.json').read_text())
-    require(index['schema']==1 and set(index['products'])==set(PRODUCTS),'INCOMPLETE_INDEX')
+    require(isinstance(index,dict) and index.get('schema')==1 and isinstance(index.get('products'),dict),
+            'INCOMPLETE_INDEX')
+    products=set(index['products'])
+    require(products!={'AMBER','AmberE'},'LEGACY_MIRROR_INDEX')
+    require(products==set(PRODUCTS),'INCOMPLETE_INDEX')
     refs=set()
     for p,repo in PRODUCTS.items():
         row=index['products'][p]
@@ -143,10 +147,20 @@ def scheduled(engine,status,dry=False,previous_refs=()):
     plan_id=uuid.uuid4().hex
     report={'id':plan_id,'schema':1,'time':int(time.time()),'mode':'preview','candidates':[],'actions':[]}
     try:
-        components=status['components']
-        require(all(components[p]['ok'] is True for p in (*PRODUCTS,'website')) and not engine.state.get('release_failures'),'SYNC_INCOMPLETE')
+        require(isinstance(status,dict),'INVALID_SYNC_STATUS')
+        components=status.get('components')
+        require(isinstance(components,dict),'INVALID_SYNC_STATUS')
+        require(not ({'AMBER','AmberE','website'} <= components.keys() and 'AmberLink' not in components),
+                'LEGACY_MIRROR_STATUS')
+        require(all(isinstance(components.get(p),dict) and components[p].get('ok') is True
+                    for p in (*PRODUCTS,'website')) and not engine.state.get('release_failures'),'SYNC_INCOMPLETE')
         require(active_pair(engine)[0] and engine.state.get('website',{}).get('commit'),'SITE_STATE_INCOMPLETE')
-        require(not any(confined(engine.root,'private/staging').iterdir()),'SYNC_IN_PROGRESS')
+        # The caller holds run.lock. Entries left at this point still need
+        # recovery or a separate retirement decision before cleanup may run.
+        staging_count=sum(1 for _ in confined(engine.root,'private/staging').iterdir())
+        if staging_count:
+            report['staging_entries']=staging_count
+            raise SyncError('STAGING_REVIEW_REQUIRED')
         require(all(r['status'] in ('ready','quarantined','gc-moving','gc-held','gc-purging','gc-released') for r in engine.state['records'].values()),'INCOMPLETE_STATE')
         settings=confined(engine.root,'private/retention-policy.json')
         if settings.exists():
@@ -188,7 +202,12 @@ def scheduled(engine,status,dry=False,previous_refs=()):
         if report['skip']=='INSUFFICIENT_DISK_SPACE':
             report['remediation']='扩充同步卷或释放其他已确认可回收的空间，保留恢复副本所需容量及配置的预留空间。 / Increase free space on the sync volume for the recovery copy and configured reserve.'
             report['retry']='next_scheduled_run'
-        expected=('SYNC_INCOMPLETE','SITE_STATE_INCOMPLETE','SYNC_IN_PROGRESS','INCOMPLETE_STATE')
+        elif report['skip'] in ('LEGACY_MIRROR_INDEX','LEGACY_MIRROR_STATUS'):
+            report['remediation']='先核实 AmberLink 凭据与资产，再执行获准的正常同步，保持清理预演。 / Verify the AmberLink binding and assets, then run the approved normal sync in preview mode.'
+        elif report['skip']=='STAGING_REVIEW_REQUIRED':
+            report['remediation']='先审计暂存，再恢复或单项退休。 / Audit staging before recovery or individual retirement.'
+        expected=('SYNC_INCOMPLETE','SITE_STATE_INCOMPLETE','INCOMPLETE_STATE',
+                  'LEGACY_MIRROR_INDEX','LEGACY_MIRROR_STATUS','STAGING_REVIEW_REQUIRED')
         report['outcome']='skipped' if report['skip'] in expected else 'blocked'
     else:
         report['outcome']=('no_candidates' if not eligible else
