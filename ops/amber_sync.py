@@ -17,6 +17,7 @@ import re
 import shutil
 import stat
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.parse
@@ -26,11 +27,13 @@ import uuid
 PRODUCTS = {"AMBER": "ayr1k/amber-launcher", "AmberE": "ayr1k/AmberE", "AmberLink": "ayr1k/amberLink"}
 WEBSITE = "ayr1k/ayr1k.github.io"
 LINK_REPO = PRODUCTS["AmberLink"]
+VERSION_PATTERN = r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)"
+VERSION = re.compile(VERSION_PATTERN + r"\Z")
 LINK_RELEASE_PATH = re.compile(
-    rf"/repos/{re.escape(LINK_REPO)}/releases(?:/[1-9][0-9]*(?:/assets)?|/assets/[1-9][0-9]*)?\Z")
+    rf"/repos/{re.escape(LINK_REPO)}/releases"
+    rf"(?:/[1-9][0-9]*(?:/assets)?|/assets/[1-9][0-9]*|/tags/v{VERSION_PATTERN})?\Z")
 LINK_BROWSER_ASSET = re.compile(
     rf"https://github\.com/{re.escape(LINK_REPO)}/releases/download/v[0-9.]+/[A-Za-z0-9.\-]+\Z")
-VERSION = re.compile(r"(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\Z")
 SHA = re.compile(r"[a-f0-9]{64}\Z")
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9.\-]*\Z")
 INSTALLER = re.compile(
@@ -422,6 +425,31 @@ def configured_private_link_token():
     return token
 
 
+def verify_private_link(config, version, compatibility_sha256, github=None):
+    """Verify an approved private release without touching mirror or website state."""
+    key(version)
+    require(version in (approved_private_link_versions(config) or ()), "AMBERLINK_VERSION_NOT_APPROVED")
+    require(SHA.fullmatch(compatibility_sha256), "INVALID_COMPATIBILITY_SHA256")
+    with tempfile.TemporaryDirectory(prefix="amberlink-release-preflight-") as directory:
+        stage = Path(directory)
+        api = github or GitHub(stage, configured_private_link_token())
+        release = api.json(f"/repos/{LINK_REPO}/releases/tags/v{version}")
+        require(release.get("tag_name") == f"v{version}", "RELEASE_CHANGED_DURING_INSPECTION")
+        record = release_record("AmberLink", api.inspect(LINK_REPO, release))
+        require(record["version"] == version, "RELEASE_CHANGED_DURING_INSPECTION")
+        expected = {f"AmberLink-{version}-Setup-x64.exe", f"AmberLink-{version}-Android.apk",
+                    "compatibility.json", "SHA256SUMS.txt"}
+        require(not record["excluded"] and set(record["files"]) == expected, "UNEXPECTED_LINK_ASSET_SET")
+        compatibility = record["files"]["compatibility.json"]
+        require(compatibility["size"] <= 64_000 and compatibility["sha256"] == compatibility_sha256,
+                "LINK_COMPATIBILITY_PIN_MISMATCH")
+        for name, asset in record["files"].items():
+            api.download(asset, stage / name)
+        check_release_checksums(stage, record)
+        fresh = release_record("AmberLink", api.release(LINK_REPO, release["id"]))
+        require(fresh == record, "UPSTREAM_CHANGED_DURING_DOWNLOAD")
+
+
 class Engine:
     def __init__(self, config, github=None):
         self.config = config
@@ -741,11 +769,16 @@ class Engine:
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", required=True)
-    parser.add_argument("command", choices=("run", "plan", "quarantine", "restore", "rollback", "resume-site", "status", "cleanup-enable", "cleanup-disable", "cleanup-preview", "cleanup-restore"))
+    parser.add_argument("command", choices=("run", "plan", "quarantine", "restore", "rollback", "resume-site", "status", "cleanup-enable", "cleanup-disable", "cleanup-preview", "cleanup-restore", "verify-private-link"))
     parser.add_argument("arguments", nargs="*")
     args = parser.parse_args()
     try:
         config = json.loads(Path(args.config).read_text())
+        if args.command == "verify-private-link":
+            require(len(args.arguments) == 2, "EXPECTED_VERSION_AND_COMPATIBILITY_SHA256")
+            verify_private_link(config, *args.arguments)
+            log("private_link_verified", version=args.arguments[0], assets=4)
+            return 0
         root = Path(config["root"])
         require(root.is_absolute() and not root.is_symlink(), "UNSAFE_ROOT")
         with locked(confined(root, "private/run.lock")):

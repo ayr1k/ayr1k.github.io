@@ -113,9 +113,10 @@ class SyncTests(unittest.TestCase):
         api.http = type("FakeTransport", (), {"open": lambda self, r, timeout: requests.append(r)})()
         prefix = "https://api.github.com/repos/"
         for path in ("ayr1k/amberLink/releases?per_page=100", "ayr1k/amberLink/releases/assets/123",
+                     "ayr1k/amberLink/releases/tags/v1.8.0", "ayr1k/amberLink/releases/tags/other",
                      "ayr1k/amberLink/contents/README.md", "ayr1k/amber-launcher/releases"):
             api.open(prefix + path)
-        self.assertEqual([r.has_header("Authorization") for r in requests], [True, True, False, False])
+        self.assertEqual([r.has_header("Authorization") for r in requests], [True, True, True, False, False, False])
         redirected = sync.SafeRedirect().redirect_request(
             requests[1], None, 302, "Found", {}, "https://release-assets.githubusercontent.com/fixture")
         self.assertFalse(redirected.has_header("Authorization"))
@@ -125,6 +126,38 @@ class SyncTests(unittest.TestCase):
                           "id": 123, "size": 5, "sha256": digest}, self.root / "asset")
         self.assertEqual(opened.call_args.args[0], prefix + "ayr1k/amberLink/releases/assets/123")
         self.assertEqual(opened.call_args.args[1]["Accept"], "application/octet-stream")
+
+    def test_private_link_preflight_verifies_all_files_outside_the_mirror(self):
+        version = "1.8.0"
+        release = self.api.add("AmberLink", version)
+        cfg = {"mirror_private_amberlink": True, "mirror_private_amberlink_versions": [version]}
+        pin = hashlib.sha256(b"{}").hexdigest()
+        with patch.object(self.api, "json", create=True, return_value=release) as lookup, \
+                patch.object(self.api, "download", wraps=self.api.download) as download:
+            sync.verify_private_link(cfg, version, pin, self.api)
+        lookup.assert_called_once_with("/repos/ayr1k/amberLink/releases/tags/v1.8.0")
+        self.assertEqual(download.call_count, 4)
+        for call in download.call_args_list:
+            destination = call.args[1]
+            self.assertFalse(destination.is_relative_to(self.root))
+            self.assertFalse(destination.exists())
+        self.assertFalse(self.engine.state_path.exists())
+        self.assertFalse((self.root / "public/mirror/index.json").exists())
+
+    def test_private_link_preflight_rejects_mismatched_pin_and_extra_assets(self):
+        version = "1.8.0"
+        release = self.api.add("AmberLink", version)
+        cfg = {"mirror_private_amberlink": True, "mirror_private_amberlink_versions": [version]}
+        with patch.object(self.api, "json", create=True, return_value=release) as lookup:
+            with self.assertRaisesRegex(sync.SyncError, "AMBERLINK_VERSION_NOT_APPROVED"):
+                sync.verify_private_link(cfg, "1.8.1", "a" * 64, self.api)
+            lookup.assert_not_called()
+            with self.assertRaisesRegex(sync.SyncError, "LINK_COMPATIBILITY_PIN_MISMATCH"):
+                sync.verify_private_link(cfg, version, "a" * 64, self.api)
+            release["assets"].append({**release["assets"][0], "id": 1, "name": "internal.json"})
+            with self.assertRaisesRegex(sync.SyncError, "UNEXPECTED_LINK_ASSET_SET"):
+                sync.verify_private_link(cfg, version, hashlib.sha256(b"{}").hexdigest(), self.api)
+        self.assertEqual(self.api.downloads, 0)
 
     def test_private_link_sync_publishes_only_approved_versions(self):
         self.api.add("AmberLink", "1.8.10")

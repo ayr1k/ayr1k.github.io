@@ -61,4 +61,16 @@ English: Use immutable reviewed commits and verify-only workflows. Verification 
 
 镜像服务支持通过 systemd 的 LoadCredential 加载名为 amberlink-mirror-github 的凭据。权限只需对 ayr1k/amberLink 的只读 Contents，并应与公开发布权限分开管理。凭据始终由维护者保管。同步器只向该仓库的 GitHub Releases API 提交该凭据，跨域下载不会转发它。不要把凭据放进配置 JSON、命令行、Git 或日志。保持默认关闭直到明确批准。若私有 Release 含有额外文件，应先核对镜像的资产白名单，确保没有未批准的附件。
 
+### 暂存凭据预检 / Staging credential preflight
+
+在受控暂存服务的 systemd 账户下，一次性运行以下命令。沿用同一个经批准的 `LoadCredential` 引用。将参数中的摘要替换为已验收发布交接中 `compatibility.json` 的 SHA-256。
+
+```sh
+/usr/bin/python3 -B ops/amber_sync.py --config /etc/amber-sync/staging.json verify-private-link 1.8.0 APPROVED_COMPATIBILITY_SHA256
+```
+
+预检只读 GitHub Release，核对指定版本的四个发行文件并下载到私有临时目录验证。成功事件为 `private_link_verified`。预检不会启动网站构建、切换镜像指针或启用清理。若托管环境缺少凭据引用，只有维护者可在暂存服务中绑定。
+
+Run the preflight with the staging service account and approved systemd credential binding. Use the SHA-256 of the accepted compatibility manifest from the handoff. A successful run verifies the four Release assets in private temporary storage and leaves website and mirror state untouched.
+
 上线时先验证官网索引、compatibility.json、签名 APK 和 EXE 均可匿名读取并匹配 SHA-256，再开放依赖方入口。发生异常时停止切换，保留已验证的镜像记录。此次验收不启用镜像清理。
