@@ -27,6 +27,8 @@
 维护者在 GitHub 配置受保护的 amberlink-production environment：要求审阅批准、限制受信任分支、禁止管理员绕过；计划不支持这些保护时不得用普通环境代替。给专用隔离 Linux runner 标签 amberlink-signing，安装 Git/Python/Java/Android SDK 35，ANDROID_HOME 有效；不得让不受信任 PR 在此 runner 执行。
 
 长期 keystore 由维护者安全放置在专用 runner，工具只将路径交给 apksigner，不读取、输出或上传密钥字节。环境变量：
+runner group 只允许 `ayr1k/amberLink/.github/workflows/release-verify.yml@refs/heads/main`。如果当前账号无法实施工作流级别的 runner group 限制或环境审批，保持签名机断开，再由维护者另行批准隔离签名路径。
+
 - vars: AMBERLINK_PROTECTED_SIGNING=approved、AMBERLINK_KEYSTORE_PATH、AMBERLINK_KEY_ALIAS、AMBERLINK_CERT_SHA256（预期公开证书指纹）。
 - protected secrets: AMBERLINK_STORE_PASSWORD、AMBERLINK_KEY_PASSWORD。密码通过 apksigner 的 env: 引用，不作为命令行值或日志输出。
 - 正式 ID io.github.ayr1k.amberlink；预览 ID .preview；验证 ID .validation。正式版与预览并存，重新配对；Android 不会自动迁移不同包名私有数据，保留预览直至核对完成。
@@ -42,6 +44,8 @@ Link 的 docs/PUBLIC-DISCLOSURE.md 和 tools/audit_history.py 给出完整可达
 先确认 Link 公开前审计与公开许可，发布已验证 EXE、正式签名 APK、compatibility.json、SHA256SUMS.txt；匿名重新下载验证摘要、签名及兼容。Link 完整可下载后才发布 AMBER 与 AmberE 全平台正式包、源码和双语说明。
 随后取得官网单独上线许可，合并官网并核对实际合并树，使用仓库原有部署机制；分别检查 Pages、正式域名、镜像 APK/EXE/摘要和手机扫码路径。镜像未就绪时保留可信 GitHub 原源并报告。
 最后按 ops/RETENTION.md 做首次生产 status 和 cleanup-preview，核对每产品最近五个已验证正式版、线上/回滚/索引/同步保护、24 小时隔离和可验证恢复源。Yuki 一次确认后 cleanup-enable；之后规则内无需逐次审批。
+
+官网 Pages 和生产同步 timer 都跟踪 main。官网 #3 的验收 head 固定，交接工具以独立 diff 审阅。聚合校验可从交接工具所在检出运行，`--checkouts` 仍指向包含准确获批站点 head 的另一组检出。
 
 ## 重试与恢复 / Recovery
 
