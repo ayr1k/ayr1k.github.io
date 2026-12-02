@@ -9,6 +9,7 @@ import os
 from pathlib import Path, PurePosixPath
 import re
 import shutil
+import stat
 import subprocess
 import tarfile
 import tempfile
@@ -443,6 +444,28 @@ def fetch_website_main(engine):
     return repository, env, head
 
 
+def website_staging_identity(engine, directory):
+    staging = confined(engine.root, "private/staging")
+    require(directory.parent == staging and re.fullmatch(r"[a-f0-9]{32}", directory.name),
+            "UNEXPECTED_WEBSITE_STAGING_PATH")
+    current = directory.lstat()
+    require(stat.S_ISDIR(current.st_mode) and current.st_dev == staging.stat().st_dev,
+            "UNSAFE_WEBSITE_STAGING_DIRECTORY")
+    return current.st_dev, current.st_ino
+
+
+def clear_published_website_staging(engine, directory, identity):
+    try:
+        require(shutil.rmtree.avoids_symlink_attacks and website_staging_identity(engine, directory) == identity,
+                "WEBSITE_STAGING_IDENTITY_CHANGED")
+        shutil.rmtree(directory)
+        sync_dir(directory.parent)
+    except (OSError, SyncError) as exc:
+        # Publication is already durable. Leave any remnant for the existing retention guard.
+        code = str(exc) if isinstance(exc, SyncError) else type(exc).__name__
+        log("website_staging_cleanup_failed", entry=directory.name, code=code)
+
+
 def sync_website(engine):
     recover_website(engine)
     require(not (engine.state.get("website") or {}).get("paused"), "WEBSITE_PAUSED_AFTER_ROLLBACK")
@@ -469,6 +492,7 @@ def sync_website(engine):
     engine.space(engine.config.get("build_budget_bytes", 2 * 1024 ** 3))
     work = engine.private / "staging" / uuid.uuid4().hex
     work.mkdir(mode=0o700)
+    work_identity = website_staging_identity(engine, work)
     archive = command([*WEBSITE_GIT, "archive", "--format=tar", head], repository, env)
     source = work / "source"
     source.mkdir()
@@ -476,5 +500,9 @@ def sync_website(engine):
     pins = source_pins(source)
     from build_worker import request_build
     static = request_build(engine, source, head)
+    static_identity = website_staging_identity(engine, static)
     require(source_pins(source) == pins, "BUILD_CHANGED_DOWNLOAD_CATALOG")
     publish_site(engine, source, static, head)
+    # Only this invocation owns these two inputs. The public tree was built separately.
+    clear_published_website_staging(engine, static, static_identity)
+    clear_published_website_staging(engine, work, work_identity)

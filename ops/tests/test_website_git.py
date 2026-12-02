@@ -11,6 +11,8 @@ from unittest.mock import Mock, patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import amber_sync as sync
 import site_builder as site
+import build_worker as worker
+from test_sync import FakeAPI
 
 
 @unittest.skipUnless(os.name == "posix" and shutil.which("git"), "requires the Linux website Git environment")
@@ -72,7 +74,9 @@ class WebsiteGitTest(unittest.TestCase):
             self.assertEqual(head, self.second)
             self.commit("third")
             self.assertEqual((source / "fixture.txt").read_text(), "second")
-            return self.root / "built"
+            static = engine.private / "staging" / ("f" * 32)
+            static.mkdir()
+            return static
 
         (self.engine.public / "sites" / self.first).mkdir()
         with patch.object(site, "active_pair", return_value=(self.first, None)), \
@@ -122,6 +126,102 @@ class WebsiteGitTest(unittest.TestCase):
                 site.sync_website(self.engine)
         switch.assert_not_called()
         build.assert_not_called()
+
+    def run_site_cli(self):
+        requests = self.root / "build-requests"
+        results = self.root / "build-results"
+        requests.mkdir(exist_ok=True)
+        results.mkdir(exist_ok=True)
+        activation = self.root / "activation.json"
+        sync.atomic_json(activation, {"base_commit": "8adb58a7a3dd1f169ed4977a62404e30a84ed01e",
+                                     "server_patch_sha256": "a" * 64, "legacy_backup_sha256": "b" * 64,
+                                     "patch_reconciled": True, "nginx_checked": True})
+        config = self.root / "mirror-config.json"
+        sync.atomic_json(config, {**self.engine.config, "activation_receipt": str(activation),
+                                  "builder_requests": str(requests), "builder_results": str(results)})
+        api = FakeAPI()
+        api.add("AMBER", "3.0.1")
+        api.add("AmberE", "3.0.1")
+
+        def complete_worker():
+            request = json.loads((requests / "request.json").read_text())
+            job = results / request["id"]
+            static = job / "site"
+            static.mkdir(parents=True)
+            (static / "index.html").write_text("<p>" + request["commit"] + "</p>")
+            sync.atomic_json(job / "result.json", {
+                "schema": 2, "id": request["id"], "commit": request["commit"], "ok": True,
+                "pins": request["pins"], "files": worker.static_hashes(static),
+                "network": {
+                    "install": {"phase": "install", "namespace": "net:[1]", "direct_network_blocked": True,
+                                "registry_proxy": "registry.npmjs.org:443"},
+                    "build": {"phase": "offline", "namespace": "net:[2]", "direct_network_blocked": True,
+                              "ip_socket_families_blocked": True, "proxy_mounted": False},
+                },
+            })
+            return "inactive"
+
+        # Simulate the isolated worker process only. The CLI runs the real
+        # request, receipt acceptance, copy, cutover and scheduled retention.
+        with patch.object(sync, "GitHub", return_value=api), \
+             patch.object(worker, "service_state", side_effect=complete_worker), \
+             patch.object(sys, "argv", ["amber_sync.py", "--config", str(config), "run"]):
+            exit_code = sync.main()
+        status = json.loads((self.engine.private / "status.json").read_text())
+        return exit_code, status["components"]
+
+    def test_timer_reclaims_only_its_completed_build_inputs(self):
+        staging = self.engine.private / "staging"
+        exit_code, components = self.run_site_cli()
+        self.assertEqual(exit_code, 0)
+        self.assertTrue(components["website"]["ok"])
+        self.assertEqual(components["cleanup"]["outcome"], "no_candidates")
+        self.assertEqual(list(staging.iterdir()), [])
+        self.assertEqual(site.active_pair(self.engine), (self.second, None))
+
+        unknown = staging / ("e" * 32)
+        unknown.mkdir()
+        (unknown / "unknown.txt").write_text("keep")
+        third = self.commit("third")
+        exit_code, components = self.run_site_cli()
+        self.assertEqual(exit_code, 0)
+        self.assertEqual(site.active_pair(self.engine), (third, self.second))
+        self.assertEqual(list(staging.iterdir()), [unknown])
+        self.assertEqual((unknown / "unknown.txt").read_text(), "keep")
+        self.assertEqual(components["cleanup"]["code"], "STAGING_REVIEW_REQUIRED")
+        rollback = self.engine.public / "sites" / self.second / "index.html"
+        self.assertEqual(rollback.read_text(), "<p>" + self.second + "</p>")
+
+    def test_timer_retains_inputs_after_failed_cutover_and_during_recovery(self):
+        staging = self.engine.private / "staging"
+        with patch.object(site, "switch", side_effect=sync.SyncError("SYNTHETIC_CUTOVER_FAILURE")):
+            exit_code, components = self.run_site_cli()
+        self.assertEqual(exit_code, 1)
+        self.assertEqual(components["website"]["code"], "SYNTHETIC_CUTOVER_FAILURE")
+        retained = set(staging.iterdir())
+        self.assertEqual(len(retained), 2)
+        self.assertEqual(site.active_pair(self.engine), (None, None))
+
+        exit_code, components = self.run_site_cli()
+        self.assertEqual(exit_code, 0)
+        self.assertEqual(site.active_pair(self.engine), (self.second, None))
+        self.assertEqual(set(staging.iterdir()), retained)
+        self.assertEqual(components["cleanup"]["code"], "STAGING_REVIEW_REQUIRED")
+
+    def test_post_publication_cleanup_refuses_a_replaced_stage(self):
+        staging = self.engine.private / "staging"
+        original = staging / ("f" * 32)
+        original.mkdir()
+        identity = site.website_staging_identity(self.engine, original)
+        displaced = staging / ("b" * 32)
+        original.rename(displaced)
+        original.mkdir()
+        (original / "replacement").write_text("keep")
+        with patch.object(site, "log") as log:
+            site.clear_published_website_staging(self.engine, original, identity)
+        self.assertEqual((original / "replacement").read_text(), "keep")
+        self.assertTrue(displaced.is_dir())
+        self.assertEqual(log.call_args.kwargs["code"], "WEBSITE_STAGING_IDENTITY_CHANGED")
 
     def test_paused_rollback_does_not_fetch(self):
         self.engine.state["website"] = {"paused": True}

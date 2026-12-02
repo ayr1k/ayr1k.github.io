@@ -37,3 +37,17 @@ The standard timer migrates a valid two-product index in place. While cleanup is
 程序会写快照下的私有计划并用临时文件核验原始恢复来源。人工复核计划中的 `candidates`、`actions`、`skip`、`outcome`，确认候选只来自受管理镜像，动作都是 `verified-preview`。逐项核对每产品最近五个已验证正式版，线上与回滚页面、当轮同步前后索引、未完成同步、人工恢复保护，任何不一致都保留预演模式。若快照尚未包含 1.8.0 或上线后引用有变化，在实际首次启用前用更新的同期快照再验证。保留 2 GiB 预留空间、至少 24 小时隔离和到期后的上游字节再验证。
 
 Use a point-in-time writable snapshot, separate from production. Both commands initialize and may recover website state. The preview writes a private report and verifies recovery bytes in temporary storage. Review the report against the live and rollback references, including the index before and after the last successful sync. Cleanup enablement is separate from preview.
+
+## 网站构建暂存 / Website build staging
+
+正常 run 在网站切换完成并保存状态后，从暂存中移除本次解出的源码工作目录和本次接收的静态副本。构建或切换失败时保留现场。续接已准备好的站点时也保留旧暂存，供独立复核。STAGING_REVIEW_REQUIRED 继续保护其余暂存。
+
+盘点既有无标签目录时，在共享同步锁下取得同期的状态、当前与回滚指针、构建请求和结果摘要。等待相关 worker 退出后，用 lstat 只读遍历同卷 UUID 目录。保留有符号链接、跨卷、硬链接、额外挂载、未闭合事务或来源不明的项。目录年龄只用于排序。
+
+- 旧网站工作目录可用 repository/ 裸仓库与 source/ 的 package.json、pnpm-lock.yaml 和下载清单初步识别。核对受信任的完成记录所绑定的提交和源码摘要。仅凭有源码子目录不能证明它已废弃。
+- 已接收的静态副本可用 index.html 与完整文件清单识别。仅在全部路径、大小与 SHA-256 匹配某个已核验成功的构建收据，并且该提交已有独立、已验证的站点目录时，才把它列为可人工复核的重复副本。
+- 带 _release.json、SHA256SUMS.mirror.txt 或 _amber-deployment.json 的目录，以及仍可能用于同步恢复、网站切换或回滚的目录，继续保留。无法把目录唯一绑定到已完成事务的，也继续保留。
+
+符合白名单的旧站点副本经批准后，可逐项移到镜像卷上独立的私有网站暂存隔离目录。持排他同步锁重新核对目录设备号、inode、文件清单和当前引用。先写持久恢复记录，再同盘原子移动。恢复记录包含原路径、隔离路径、类型、提交、文件清单摘要、所依据的完成记录以及移动状态。恢复时复核摘要及引用，确认原路径空闲后同盘移回。此人工流程与正式发行包隔离区分开。
+
+The normal timer reclaims only the source and accepted static copy from its own completed publication. Audit legacy staging under the sync lock. Verify completed ownership and exact contents before an approved, individually reversible move on the same volume.
