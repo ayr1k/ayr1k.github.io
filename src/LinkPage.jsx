@@ -27,6 +27,7 @@ export function LinkPage({en}){
   <li>{t('安装后打开刚选的启动器。1.7.12 此时才会显示「设置 → AmberLink」。进入该页，点「配对手机」，生成一次性二维码或配对链接。','After installation, open the edition you chose. In 1.7.12, Settings → AmberLink appears after installation. Open it and choose Pair phone to generate a one-time QR code or pairing link.')}</li>
   <li>{t('在与电脑同一局域网的手机上安装 Android APK，打开 AmberLink 的「连接电脑」，扫码或输入一次性配对链接。','On a phone connected to the same local network, install the Android APK. In AmberLink, open Connect to computer (连接电脑) and scan the QR code or enter the one-time pairing link.')}</li>
  </ol>
+ <p>{t('Android 正式版和预览版可以同时安装，配对与设置不会自动迁移。请先保留预览版，等正式版重新配对成功后再决定是否卸载。','The stable and preview Android apps can be installed side by side. Pairing and settings do not transfer automatically. Keep the preview app until you have paired successfully in the stable app.')}</p>
  {error?<section role="status"><p>{t('暂时没有可验证的公开发行包。','A verified public release is currently unavailable.')}</p><button onClick={()=>retry(attempt+1)}>{t('重新检查','Check again')}</button></section>:!release?<p role="status">{t('检查正式版本…','Checking the stable release…')}</p>:<><p>{release.version}</p>{cached&&<p role="status">{t('官网暂不可用。显示上次核对的版本。','The AMBER feed is unavailable. Showing the last verified release.')} <button onClick={()=>retry(attempt+1)}>{t('重试','Retry')}</button></p>}<div className="link-artifacts">{release.files.slice().reverse().map(f=><Artifact key={f.name} file={f} version={release.version} en={en}/>)}</div></>}
  </article>;
 }
