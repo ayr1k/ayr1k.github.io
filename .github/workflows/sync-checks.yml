@@ -60,6 +60,21 @@ jobs:
           python-version: '3.12'
       - name: Test mirror, failure paths, retention and atomic rollback
         run: python -m unittest discover -s ops/tests -v
+      - name: Verify anonymous GitHub main transport with the production fetch code
+        run: |
+          PYTHONPATH=ops python - <<'PY'
+          import tempfile
+          from pathlib import Path
+          from amber_sync import Engine, locked
+          from site_builder import WEBSITE_GIT, command, fetch_website_main
+          with tempfile.TemporaryDirectory() as work:
+              engine = Engine({"root": work, "reserve_bytes": 0})
+              with locked(engine.private / "run.lock"):
+                  repository, env, head = fetch_website_main(engine)
+                  command([*WEBSITE_GIT, "cat-file", "-e", head + ":src/download-catalog.json"], repository, env)
+                  print("Verified public Git main:", head)
+              assert not (Path(work) / "public/active").exists()
+          PY
       - uses: actions/setup-node@v6
         with:
           node-version: '24.22.1'

@@ -11,6 +11,7 @@ import re
 import shutil
 import subprocess
 import tarfile
+import tempfile
 import urllib.parse
 import uuid
 
@@ -23,13 +24,17 @@ PNPM = "11.25.0"
 COMMIT = re.compile(r"[a-f0-9]{40}\Z")
 
 
-def command(argv, cwd, env=None, timeout=300):
+def run_command(argv, cwd, env=None, timeout=300):
     try:
-        result = subprocess.run(argv, cwd=cwd, env=env, stdin=subprocess.DEVNULL,
-                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                timeout=timeout, check=False)
+        return subprocess.run(argv, cwd=cwd, env=env, stdin=subprocess.DEVNULL,
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                              timeout=timeout, check=False)
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise SyncError("BUILD_COMMAND_TIMEOUT_OR_UNAVAILABLE") from exc
+
+
+def command(argv, cwd, env=None, timeout=300):
+    result = run_command(argv, cwd, env, timeout)
     # Do not dump dependency script output: it can contain personal paths or credentials.
     if result.returncode:
         (cwd / "command-failure.log").write_bytes(result.stdout[-1024 * 1024:])
@@ -405,18 +410,53 @@ def isolated_build(work, tools):
     return policy
 
 
+WEBSITE_REMOTE = "https://github.com/" + WEBSITE + ".git"
+WEBSITE_FETCHED_MAIN = "refs/amber/website-main"
+WEBSITE_GIT = ("git", "--no-replace-objects", "-c", "credential.helper=",
+               "-c", "core.hooksPath=/dev/null", "-c", "protocol.allow=never",
+               "-c", "protocol.https.allow=always", "-c", "http.followRedirects=false",
+               "-c", "http.sslVerify=true", "-c", "fetch.fsckObjects=true")
+
+
+def fetch_website_main(engine):
+    """Fetch the single public branch into a private, incremental full-history cache."""
+    repository = confined(engine.root, "private/cache/website.git")
+    env = {"PATH": "/usr/bin:/bin", "HOME": "/nonexistent", "GIT_CONFIG_NOSYSTEM": "1",
+           "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_TERMINAL_PROMPT": "0", "GIT_ASKPASS": "/bin/false"}
+    engine.space(0)
+    if not repository.exists():
+        with tempfile.TemporaryDirectory(prefix="website-git-", dir=repository.parent) as work:
+            candidate = Path(work) / "repository"
+            candidate.mkdir(mode=0o700)
+            command([*WEBSITE_GIT, "init", "--bare", "--template=", "--object-format=sha1"], candidate, env)
+            os.replace(candidate, repository)
+            sync_dir(repository.parent)
+    require(repository.is_dir() and repository.stat().st_mode & 0o077 == 0, "UNSAFE_WEBSITE_GIT_CACHE")
+    command([*WEBSITE_GIT, "fetch", "--no-tags", "--no-recurse-submodules",
+             WEBSITE_REMOTE, "+refs/heads/main:" + WEBSITE_FETCHED_MAIN], repository, env, timeout=180)
+    require(command([*WEBSITE_GIT, "rev-parse", "--is-shallow-repository"], repository, env).strip()
+            == b"false", "WEBSITE_MAIN_ANCESTRY_UNVERIFIED")
+    head = command([*WEBSITE_GIT, "rev-parse", "--verify", WEBSITE_FETCHED_MAIN], repository, env).decode().strip()
+    require(COMMIT.fullmatch(head), "INVALID_MAIN_COMMIT")
+    require(command([*WEBSITE_GIT, "cat-file", "-t", head], repository, env).strip() == b"commit",
+            "INVALID_MAIN_COMMIT")
+    return repository, env, head
+
+
 def sync_website(engine):
     recover_website(engine)
     require(not (engine.state.get("website") or {}).get("paused"), "WEBSITE_PAUSED_AFTER_ROLLBACK")
-    head = engine.api.json(f"/repos/{WEBSITE}/branches/main")["commit"]["sha"]
-    require(COMMIT.fullmatch(head), "INVALID_MAIN_COMMIT")
     current, _ = active_pair(engine)
+    repository, env, head = fetch_website_main(engine)
     if current == head:
         validate_static(engine.public / "sites" / current)
         return
     if current:
-        comparison = engine.api.json(f"/repos/{WEBSITE}/compare/{current}...{head}")
-        require(comparison.get("status") == "ahead", "WEBSITE_MAIN_REWIND_OR_DIVERGENCE")
+        require(COMMIT.fullmatch(current), "INVALID_MAIN_COMMIT")
+        ancestry = run_command([*WEBSITE_GIT, "merge-base", "--is-ancestor", current, head],
+                               repository, env)
+        require(ancestry.returncode != 1, "WEBSITE_MAIN_REWIND_OR_DIVERGENCE")
+        require(ancestry.returncode == 0, "WEBSITE_MAIN_ANCESTRY_UNVERIFIED")
     existing = engine.public / "sites" / head
     if existing.exists():
         # Recovery of a candidate whose rename completed before the pointer swap.
@@ -429,16 +469,7 @@ def sync_website(engine):
     engine.space(engine.config.get("build_budget_bytes", 2 * 1024 ** 3))
     work = engine.private / "staging" / uuid.uuid4().hex
     work.mkdir(mode=0o700)
-    repository = work / "repository"
-    repository.mkdir()
-    env = {"PATH": "/usr/bin:/bin", "HOME": str(work / "empty-home"), "GIT_CONFIG_NOSYSTEM": "1",
-           "GIT_TERMINAL_PROMPT": "0", "GIT_CONFIG_GLOBAL": "/dev/null"}
-    command(["git", "init", "--bare"], repository, env)
-    command(["git", "-c", "credential.helper=", "-c", "core.hooksPath=/dev/null", "fetch", "--depth=1",
-             "https://github.com/" + WEBSITE + ".git", head], repository, env, timeout=180)
-    actual = command(["git", "rev-parse", "FETCH_HEAD"], repository, env).decode().strip()
-    require(actual == head, "SOURCE_COMMIT_MISMATCH")
-    archive = command(["git", "archive", "--format=tar", head], repository, env)
+    archive = command([*WEBSITE_GIT, "archive", "--format=tar", head], repository, env)
     source = work / "source"
     source.mkdir()
     extract_source(archive, source)
