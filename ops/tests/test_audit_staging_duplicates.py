@@ -3,8 +3,8 @@ from pathlib import Path
 import os
 import unittest
 
-import amber_sync as sync
 import test_sync
+import amber_sync as sync
 from audit_staging_duplicates import classify, ready_records, transaction_metadata
 
 
