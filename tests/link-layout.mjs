@@ -23,6 +23,18 @@ try{
    try{return await route.fulfill({body:await readFile(file),contentType:({'.html':'text/html','.css':'text/css','.js':'application/javascript','.json':'application/json','.svg':'image/svg+xml','.txt':'text/plain;charset=utf-8','.woff2':'font/woff2'})[extname(file)]||'application/octet-stream'});}catch{return route.fulfill({status:404});}
   });
   const page=await context.newPage();await page.goto('https://'+host+'/#/amberlink');await page.getByRole('heading',{name:'Android APK'}).waitFor();
+  const instructions=page.getByRole('list',{name:language==='en'?'Install and pair':'安装与配对'});
+  const steps=await instructions.getByRole('listitem').allTextContents();
+  assert.equal(steps.length,3);
+  if(language==='en'){
+   assert.match(steps[0],/run the x64 installer.*1\.7\.12.*Later launcher versions.*built-in installation.*Settings → AmberLink/);
+   assert.match(steps[1],/1\.7\.12.*Settings → AmberLink appears after installation.*Pair phone/);
+   assert.match(steps[2],/same local network.*Android APK.*scan the QR code or enter the one-time pairing link/);
+  }else{
+   assert.match(steps[0],/运行本页的 x64 安装程序.*1\.7\.12.*单独运行.*支持内置安装的后续启动器版本/);
+   assert.match(steps[1],/安装后打开.*1\.7\.12 此时才会显示「设置 → AmberLink」.*配对手机/);
+   assert.match(steps[2],/同一局域网.*Android APK.*连接电脑.*扫码或输入一次性配对链接/);
+  }
   async function capture(state){
    if(scale!==1)await page.evaluate(scale=>{const sizes=[...document.querySelectorAll('main *')].filter(n=>!n.dataset.enlarged).map(n=>[n,parseFloat(getComputedStyle(n).fontSize)]);for(const [n,s] of sizes){n.style.fontSize=s*scale+'px';n.dataset.enlarged='1';}},scale);
    const overflow=await page.locator('.link-release').evaluate(n=>n.scrollWidth-n.clientWidth);assert.ok(overflow<=1,'Link article overflows '+overflow);

@@ -20,7 +20,13 @@ export function LinkPage({en}){
   try{localStorage.setItem(cache,JSON.stringify(result.index));}catch{}
  }).catch(()=>{if(c.signal.aborted)return;try{setRelease(parseLinkRelease(JSON.parse(localStorage.getItem(cache))));setCached(true);}catch{setError(true);}});return()=>c.abort();},[attempt]);
  const t=(a,b)=>en?b:a;
- return <article className="page article link-release"><h1>AmberLink</h1><p>{t('下载手机应用后，在启动器「设置 → AmberLink」配对电脑。','Install the Android app, then pair it in your launcher under Settings → AmberLink.')}</p>
+ return <article className="page article link-release"><h1>AmberLink</h1>
+ <h2 id="amberlink-setup">{t('安装与配对','Install and pair')}</h2>
+ <ol aria-labelledby="amberlink-setup">
+  <li>{t('在 Windows 上运行本页的 x64 安装程序，选择已安装的 AMBER 或 AmberE。1.7.12 需单独运行这个安装程序。只有支持内置安装的后续启动器版本，才可直接从「设置 → AmberLink」开始安装。','On Windows, run the x64 installer from this page and select your installed AMBER or AmberE edition. With 1.7.12, run this installer separately. Later launcher versions that support built-in installation can start it from Settings → AmberLink.')}</li>
+  <li>{t('安装后打开刚选的启动器。1.7.12 此时才会显示「设置 → AmberLink」。进入该页，点「配对手机」，生成一次性二维码或配对链接。','After installation, open the edition you chose. In 1.7.12, Settings → AmberLink appears after installation. Open it and choose Pair phone to generate a one-time QR code or pairing link.')}</li>
+  <li>{t('在与电脑同一局域网的手机上安装 Android APK，打开 AmberLink 的「连接电脑」，扫码或输入一次性配对链接。','On a phone connected to the same local network, install the Android APK. In AmberLink, open Connect to computer (连接电脑) and scan the QR code or enter the one-time pairing link.')}</li>
+ </ol>
  {error?<section role="status"><p>{t('暂时没有可验证的公开发行包。','A verified public release is currently unavailable.')}</p><button onClick={()=>retry(attempt+1)}>{t('重新检查','Check again')}</button></section>:!release?<p role="status">{t('检查正式版本…','Checking the stable release…')}</p>:<><p>{release.version}</p>{cached&&<p role="status">{t('官网暂不可用。显示上次核对的版本。','The AMBER feed is unavailable. Showing the last verified release.')} <button onClick={()=>retry(attempt+1)}>{t('重试','Retry')}</button></p>}<div className="link-artifacts">{release.files.slice().reverse().map(f=><Artifact key={f.name} file={f} version={release.version} en={en}/>)}</div></>}
  </article>;
 }
