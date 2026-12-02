@@ -194,14 +194,14 @@ class LegacyIndexMigrationTest(unittest.TestCase):
     def read_index(self):
         return json.loads(self.index.read_text())['products']
 
-    def timer(self):
+    def timer(self, *, expect_ok=True):
         engine = sync.Engine(self.cfg, self.api)
         pins = {product: set() for product in sync.PRODUCTS}
         pins['AmberE'].add('3.0.1')
         with patch.object(engine, 'pins', return_value=pins), \
              patch('retention.active_pair', return_value=('a' * 40, 'b' * 40)), \
              patch('retention.deployment', side_effect=lambda engine, commit: (self.sites[commit], {})):
-            self.assertTrue(engine.run(build=lambda engine: None))
+            self.assertEqual(engine.run(build=lambda engine: None), expect_ok)
         report = json.loads((engine.private / 'status.json').read_text())
         return json.loads((engine.private / 'plans' / (report['cleanup_plan'] + '.json')).read_text())
 
@@ -267,4 +267,81 @@ class LegacyIndexMigrationTest(unittest.TestCase):
         self.assertTrue(all(action['action'] == 'isolated' for action in eligible['actions']))
         self.assertTrue((engine.public / 'mirror/amber/3.0.1').is_dir())
         self.assertTrue((engine.public / 'mirror/ambere/3.0.1').is_dir())
+
+    def test_temporary_asset_api_failure_keeps_ready_and_indexed(self):
+        inspect = self.api.inspect
+        for code in sorted(sync.TRANSIENT_GITHUB_ERRORS):
+            with self.subTest(code=code):
+                def inspect_release(repo, release):
+                    if repo == sync.PRODUCTS['AMBER'] and release['tag_name'] == 'v3.0.1':
+                        raise sync.SyncError(code)
+                    return inspect(repo, release)
+
+                with patch.object(self.api, 'inspect', side_effect=inspect_release):
+                    report = self.timer(expect_ok=False)
+                saved = sync.Engine(self.cfg, self.api).state
+                self.assertEqual(saved['records']['AMBER/3.0.1']['status'], 'ready')
+                self.assertEqual(saved['release_failures']['AMBER/3.0.1']['code'], code)
+                self.assertEqual(report['skip'], 'SYNC_INCOMPLETE')
+                self.assertEqual(report['actions'], [])
+                self.assertEqual(self.read_index()['AMBER'], self.legacy['products']['AMBER'])
+
+    def hold_legacy_release(self, failure):
+        engine = sync.Engine(self.cfg, self.api)
+        engine.state['records']['AMBER/3.0.1']['status'] = 'held'
+        engine.state.setdefault('release_failures', {})['AMBER/3.0.1'] = {'code': failure}
+        engine.save()
+        engine.manifest()
+        self.assertNotIn('3.0.1', self.read_index()['AMBER']['versions'])
+
+    def test_recovers_old_transient_hold_and_reindexes_after_restart(self):
+        failure = 'GITHUB_RATE_LIMIT_OR_FORBIDDEN'
+        self.hold_legacy_release(failure)
+        inspect = self.api.inspect
+
+        def inspect_release(repo, release):
+            if repo == sync.PRODUCTS['AMBER'] and release['tag_name'] == 'v3.0.1':
+                raise sync.SyncError(failure)
+            return inspect(repo, release)
+
+        with patch.object(self.api, 'inspect', side_effect=inspect_release):
+            self.assertEqual(self.timer(expect_ok=False)['skip'], 'SYNC_INCOMPLETE')
+        self.assertEqual(sync.Engine(self.cfg, self.api).state['records']['AMBER/3.0.1']['status'], 'held')
+        self.assertNotIn('3.0.1', self.read_index()['AMBER']['versions'])
+        downloads = self.api.downloads
+        with patch.object(sync.Engine, 'manifest', side_effect=OSError('synthetic index interruption')):
+            with self.assertRaisesRegex(OSError, 'synthetic index interruption'):
+                self.timer()
+        self.assertNotIn('3.0.1', self.read_index()['AMBER']['versions'])
+        self.timer()
+        self.assertEqual(self.read_index()['AMBER'], self.legacy['products']['AMBER'])
+        saved = sync.Engine(self.cfg, self.api).state
+        self.assertEqual(saved['records']['AMBER/3.0.1']['status'], 'ready')
+        self.assertNotIn('restore_compat_index', saved['records']['AMBER/3.0.1'])
+        self.assertNotIn('AMBER/3.0.1', saved['release_failures'])
+        self.assertEqual(self.api.downloads, downloads)
+
+    def test_invalid_assets_keep_a_real_hold_during_later_rate_limit(self):
+        self.hold_legacy_release('GITHUB_UNAVAILABLE')
+        release = next(r for r in self.api.data[sync.PRODUCTS['AMBER']] if r['tag_name'] == 'v3.0.1')
+        release['assets'][0]['id'] += 1000
+        self.assertEqual(self.timer(expect_ok=False)['skip'], 'SYNC_INCOMPLETE')
+        saved = sync.Engine(self.cfg, self.api).state
+        self.assertEqual(saved['records']['AMBER/3.0.1']['status'], 'held')
+        self.assertEqual(saved['release_failures']['AMBER/3.0.1']['code'], 'UPSTREAM_ASSET_CHANGED')
+        self.assertNotIn('3.0.1', self.read_index()['AMBER']['versions'])
+
+        inspect = self.api.inspect
+
+        def inspect_release(repo, listed):
+            if repo == sync.PRODUCTS['AMBER'] and listed['id'] == release['id']:
+                raise sync.SyncError('GITHUB_RATE_LIMIT_OR_FORBIDDEN')
+            return inspect(repo, listed)
+
+        with patch.object(self.api, 'inspect', side_effect=inspect_release):
+            self.timer(expect_ok=False)
+        saved = sync.Engine(self.cfg, self.api).state
+        self.assertEqual(saved['release_failures']['AMBER/3.0.1']['code'], 'UPSTREAM_ASSET_CHANGED')
+        self.assertEqual(saved['records']['AMBER/3.0.1']['status'], 'held')
+        self.assertNotIn('3.0.1', self.read_index()['AMBER']['versions'])
 

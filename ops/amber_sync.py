@@ -26,6 +26,7 @@ import uuid
 
 PRODUCTS = {"AMBER": "ayr1k/amber-launcher", "AmberE": "ayr1k/AmberE", "AmberLink": "ayr1k/amberLink"}
 WEBSITE = "ayr1k/ayr1k.github.io"
+TRANSIENT_GITHUB_ERRORS = {"GITHUB_RATE_LIMIT_OR_FORBIDDEN", "GITHUB_UNAVAILABLE"}
 LINK_REPO = PRODUCTS["AmberLink"]
 VERSION_PATTERN = r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)"
 VERSION = re.compile(VERSION_PATTERN + r"\Z")
@@ -519,9 +520,13 @@ class Engine:
         if preserve_history is None:
             preserve_history = not retention_enabled(self)
         retained = listed_versions(self)
+        recovered = [record for record in self.state["records"].values()
+                     if record["status"] == "ready" and record.get("restore_compat_index")]
         if preserve_history:
             for product in ("AMBER", "AmberE"):
                 retained[product].update(previous_index.get(product, {}).get("versions", {}))
+            for record in recovered:
+                retained[record["product"]].add(record["version"])
         products = {product: {"repo": repo, "versions": {}} for product, repo in PRODUCTS.items()}
         for record in self.state["records"].values():
             product, version = record["product"], record["version"]
@@ -529,6 +534,10 @@ class Engine:
                 products[product]["versions"][version] = index_row(record)
         atomic_json(confined(self.root, "public/mirror/index.json"),
                     {"schema": 1, "products": products}, 0o644)
+        if recovered:
+            for record in recovered:
+                del record["restore_compat_index"]
+            self.save()
 
     def sync_release(self, product, release):
         record = release_record(product, release)
@@ -539,6 +548,10 @@ class Engine:
         self.state["observations"][record_id] = record["identity"]
         self.save()  # TOFU journal before downloads; a later replacement cannot be silently accepted.
         prior = self.state["records"].get(record_id)
+        failure = self.state.get("release_failures", {}).get(record_id, {})
+        restore_compat_index = (product in ("AMBER", "AmberE") and prior is not None
+                                and (prior.get("restore_compat_index")
+                                     or (prior["status"] == "held" and failure.get("code") in TRANSIENT_GITHUB_ERRORS)))
         destination = confined(self.root, f"public/mirror/{product.lower()}/{version}")
         if prior:
             require(prior["release"] == record, "UPSTREAM_ASSET_CHANGED")
@@ -547,6 +560,9 @@ class Engine:
             if destination.exists():
                 inventory(destination, record)
                 prior["status"] = "ready"  # Recover a rename committed before the state write.
+                if restore_compat_index:
+                    # Journal index restoration before dropping the old failure, including on restart.
+                    prior["restore_compat_index"] = True
                 self.save()
                 return "unchanged"
         require(not destination.exists(), "UNMANAGED_DESTINATION_EXISTS")
@@ -568,8 +584,10 @@ class Engine:
         stage.chmod(0o755)
         inventory(stage, record)
         sync_tree(stage)
-        self.state["records"][record_id] = {"product": product, "version": version,
-                                            "status": "pending", "release": record}
+        row = {"product": product, "version": version, "status": "pending", "release": record}
+        if restore_compat_index:
+            row["restore_compat_index"] = True
+        self.state["records"][record_id] = row
         self.save()
         destination.parent.mkdir(exist_ok=True, mode=0o755)
         require(not destination.exists(), "DESTINATION_RACE")
@@ -641,15 +659,21 @@ class Engine:
                 log("release", product=product, version=version, result=result)
             except (SyncError, OSError, ValueError, KeyError, TypeError) as exc:
                 code = str(exc) if isinstance(exc, SyncError) else type(exc).__name__
-                retained = self.state["records"].get(product + "/" + version)
-                if retained and retained["status"] in ("ready", "held"):
+                ident = product + "/" + version
+                retained = self.state["records"].get(ident)
+                transient = code in TRANSIENT_GITHUB_ERRORS
+                disposition = unresolved.get(ident, {}).get("code", code)
+                if retained and retained["status"] in ("ready", "held") and not transient:
                     retained["status"] = "held"
-                    self.save()
+                    retained.pop("restore_compat_index", None)
+                # A temporary failure must not replace the reason for a genuine integrity hold.
+                if not (transient and retained and retained["status"] == "held"):
+                    disposition = code
                 errors.append({"version": version, "code": code})
-                unresolved[product+'/'+version]={'code':code,'last_checked':int(time.time())}
+                unresolved[ident] = {"code": disposition, "last_checked": int(time.time())}
                 self.save()
                 log("release_failed", product=product, version=version, code=code)
-                if code in ('GITHUB_RATE_LIMIT_OR_FORBIDDEN','GITHUB_UNAVAILABLE'):
+                if transient:
                     break
         require(not errors, "PRODUCT_SYNC_FAILED")
 
