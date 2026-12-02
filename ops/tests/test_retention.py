@@ -152,3 +152,119 @@ class RetentionTest(unittest.TestCase):
         (q/'foreign.exe').write_bytes(b'preserve')
         self.assertIn('skip',self.run_gc())
         self.assertEqual((q/'foreign.exe').read_bytes(),b'preserve')
+
+class LegacyIndexMigrationTest(unittest.TestCase):
+    def setUp(self):
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.api = FakeAPI()
+        receipt = self.root / 'activation.json'
+        sync.atomic_json(receipt, {'base_commit': '8adb58a7a3dd1f169ed4977a62404e30a84ed01e',
+                                   'server_patch_sha256': 'a' * 64, 'legacy_backup_sha256': 'b' * 64,
+                                   'patch_reconciled': True, 'nginx_checked': True})
+        self.cfg = {'root': str(self.root), 'reserve_bytes': 0, 'activation_receipt': str(receipt)}
+        engine = sync.Engine(self.cfg, self.api)
+        engine.state['website'] = {'commit': 'a' * 40}
+        legacy = {'schema': 1, 'products': {}}
+        for product in ('AMBER', 'AmberE'):
+            versions = {}
+            for n in range(1, 8):
+                version = f'3.0.{n}'
+                release = self.api.add(product, version)
+                engine.sync_release(product, release)
+                assets = engine.state['records'][f'{product}/{version}']['release']['files']
+                # The previous two-product service listed every ready record.
+                versions[version] = {'files': {
+                    name: {'size': asset['size'], 'sha256': asset['sha256'],
+                           'path': f'/mirror/v1/{product.lower()}/{version}/{name}'}
+                    for name, asset in assets.items() if asset['installer']}}
+            legacy['products'][product] = {'repo': sync.PRODUCTS[product], 'versions': versions}
+        engine.save()
+        self.legacy = legacy
+        self.index = engine.public / 'mirror' / 'index.json'
+        sync.atomic_json(self.index, legacy)
+        self.api.add('AmberLink', '3.0.1')
+        self.sites = {}
+        for commit in ('a' * 40, 'b' * 40):
+            page = self.root / commit
+            page.mkdir()
+            self.sites[commit] = page
+
+    def read_index(self):
+        return json.loads(self.index.read_text())['products']
+
+    def timer(self):
+        engine = sync.Engine(self.cfg, self.api)
+        pins = {product: set() for product in sync.PRODUCTS}
+        pins['AmberE'].add('3.0.1')
+        with patch.object(engine, 'pins', return_value=pins), \
+             patch('retention.active_pair', return_value=('a' * 40, 'b' * 40)), \
+             patch('retention.deployment', side_effect=lambda engine, commit: (self.sites[commit], {})):
+            self.assertTrue(engine.run(build=lambda engine: None))
+        report = json.loads((engine.private / 'status.json').read_text())
+        return json.loads((engine.private / 'plans' / (report['cleanup_plan'] + '.json')).read_text())
+
+    def test_first_and_next_timer_keep_legacy_entries_and_add_link(self):
+        first = self.timer()
+        second = self.timer()
+        index = self.read_index()
+        for product, row in self.legacy['products'].items():
+            self.assertEqual(index[product], row)
+        self.assertIn('compatibility', index['AmberLink']['versions']['3.0.1'])
+        for report in (first, second):
+            self.assertEqual(report['mode'], 'preview')
+            self.assertEqual(report['actions'], [])
+
+    def test_unmanaged_legacy_row_is_not_carried_forward(self):
+        row = self.legacy['products']['AMBER']['versions']['3.0.1']
+        self.legacy['products']['AMBER']['versions']['2.0.1'] = {'files': {
+            name.replace('3.0.1', '2.0.1'): {**asset, 'path': asset['path'].replace('3.0.1', '2.0.1')}
+            for name, asset in row['files'].items()}}
+        sync.atomic_json(self.index, self.legacy)
+        self.timer()
+        self.assertNotIn('2.0.1', self.read_index()['AMBER']['versions'])
+
+    def test_invalid_legacy_index_stops_before_transfer_or_rewrite(self):
+        for violation in ('bad_path', 'bad_digest', 'wrong_product', 'duplicate_field'):
+            with self.subTest(violation=violation):
+                legacy = json.loads(json.dumps(self.legacy))
+                row = legacy['products']['AMBER']['versions']['3.0.1']['files']
+                asset = next(iter(row.values()))
+                if violation == 'bad_path':
+                    asset['path'] = '/unexpected'
+                elif violation == 'bad_digest':
+                    asset['sha256'] = '0' * 64
+                elif violation == 'wrong_product':
+                    legacy['products'].pop('AmberE')
+                bad_index = json.dumps(legacy)
+                if violation == 'duplicate_field':
+                    bad_index = '{"schema":1,' + bad_index[1:]
+                self.index.write_text(bad_index)
+                engine = sync.Engine(self.cfg, self.api)
+                with patch.object(engine, 'sync_product') as transfer, self.assertRaises(sync.SyncError):
+                    engine.run(build=lambda engine: self.fail('invalid index must stop website build'))
+                transfer.assert_not_called()
+                self.assertEqual(self.index.read_text(), bad_index)
+
+    def test_enable_retention_protects_previous_index_and_current_and_rollback_links(self):
+        self.timer()
+        engine = sync.Engine(self.cfg, self.api)
+        current = self.sites['a' * 40] / 'index.html'
+        current.write_text('<a href="/mirror/v1/amber/3.0.1/AMBER-3.0.1-Setup-x64.exe">current</a>')
+        previous = self.sites['b' * 40] / 'index.html'
+        previous.write_text('<a href="/mirror/v1/ambere/3.0.1/AmberE-3.0.1-Setup-x64.exe">rollback</a>')
+        retention.policy(engine, True)
+        switched = self.timer()
+        index = self.read_index()
+        self.assertNotIn('3.0.2', index['AMBER']['versions'])
+        self.assertIn('3.0.1', index['AmberE']['versions'])
+        self.assertIn('3.0.1', index['AmberLink']['versions'])
+        self.assertEqual(switched['actions'], [])
+        eligible = self.timer()
+        demoted = {'AMBER/3.0.2', 'AmberE/3.0.2'}
+        self.assertEqual({action['id'] for action in eligible['actions']}, demoted)
+        self.assertTrue(all(action['action'] == 'isolated' for action in eligible['actions']))
+        self.assertTrue((engine.public / 'mirror/amber/3.0.1').is_dir())
+        self.assertTrue((engine.public / 'mirror/ambere/3.0.1').is_dir())
+

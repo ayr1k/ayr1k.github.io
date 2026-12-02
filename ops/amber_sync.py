@@ -450,6 +450,21 @@ def verify_private_link(config, version, compatibility_sha256, github=None):
         require(fresh == record, "UPSTREAM_CHANGED_DURING_DOWNLOAD")
 
 
+def index_row(record):
+    product, version = record["product"], record["version"]
+    prefix = f"/mirror/v1/{product.lower()}/{version}/"
+    assets = record["release"]["files"]
+
+    def entry(name):
+        return {"size": assets[name]["size"], "sha256": assets[name]["sha256"], "path": prefix + name}
+
+    row = {"files": {name: entry(name) for name, asset in assets.items() if asset["installer"]}}
+    compatibility = assets.get("compatibility.json")
+    if product == "AmberLink" and compatibility and 0 < compatibility["size"] <= 64_000:
+        row["compatibility"] = entry("compatibility.json")
+    return row
+
+
 class Engine:
     def __init__(self, config, github=None):
         self.config = config
@@ -498,23 +513,20 @@ class Engine:
                 data.get("patch_reconciled") is True and data.get("nginx_checked") is True,
                 "MIGRATION_NOT_VERIFIED")
 
-    def manifest(self):
-        products = {p: {"repo": repo, "versions": {}} for p, repo in PRODUCTS.items()}
-        from retention import listed_versions
+    def manifest(self, *, preserve_history=None):
+        from retention import listed_versions, read_index, retention_enabled
+        previous_index = read_index(self, allow_legacy=True, allow_missing=True)
+        if preserve_history is None:
+            preserve_history = not retention_enabled(self)
         retained = listed_versions(self)
+        if preserve_history:
+            for product in ("AMBER", "AmberE"):
+                retained[product].update(previous_index.get(product, {}).get("versions", {}))
+        products = {product: {"repo": repo, "versions": {}} for product, repo in PRODUCTS.items()}
         for record in self.state["records"].values():
-            if record["status"] != "ready" or record["version"] not in retained[record["product"]]:
-                continue
             product, version = record["product"], record["version"]
-            files = {name: {"size": a["size"], "sha256": a["sha256"],
-                            "path": f"/mirror/v1/{product.lower()}/{version}/{name}"}
-                     for name, a in record["release"]["files"].items() if a["installer"]}
-            row = {"files": files}
-            compatibility = record["release"]["files"].get("compatibility.json")
-            if product == "AmberLink" and compatibility and 0 < compatibility["size"] <= 64_000:
-                row["compatibility"] = {"size": compatibility["size"], "sha256": compatibility["sha256"],
-                                        "path": f"/mirror/v1/amberlink/{version}/compatibility.json"}
-            products[product]["versions"][version] = row
+            if record["status"] == "ready" and version in retained[product]:
+                products[product]["versions"][version] = index_row(record)
         atomic_json(confined(self.root, "public/mirror/index.json"),
                     {"schema": 1, "products": products}, 0o644)
 
@@ -716,7 +728,10 @@ class Engine:
         log("restored", product=product, version=version)
 
     def run(self, build=None):
+        from retention import indexed_refs, read_index, retention_enabled, scheduled
         self.activation()
+        previous_index = read_index(self, allow_legacy=True, allow_missing=True)
+        preserve_history = not retention_enabled(self) or set(previous_index) == {"AMBER", "AmberE"}
         old_status = self.private / "status.json"
         old = json.loads(old_status.read_text()) if old_status.exists() else {}
         status = {"schema": 1, "checked_at": int(time.time()), "components": {}}
@@ -727,13 +742,10 @@ class Engine:
             except (SyncError, OSError, ValueError, KeyError, TypeError) as exc:
                 status["components"][product] = {"ok": False, "code":
                     str(exc) if isinstance(exc, SyncError) else type(exc).__name__}
-        from retention import index_refs
-        try:
-            previous_refs=index_refs(self)
-        except (OSError,KeyError,TypeError,ValueError,SyncError):
-            previous_refs=None
-        # A failure of one product must not suppress a success of the other or the website.
-        self.manifest()
+        # Defer historical index withdrawal if any release synchronization failed.
+        preserve_history = preserve_history or any(not item["ok"] for item in status["components"].values())
+        self.manifest(preserve_history=preserve_history)
+        previous_refs = indexed_refs(previous_index) if previous_index else set(self.state["records"])
         try:
             from site_builder import sync_website
             (build or sync_website)(self)
@@ -741,10 +753,7 @@ class Engine:
         except (SyncError, OSError, ValueError, KeyError, TypeError) as exc:
             status["components"]["website"] = {"ok": False, "code":
                 str(exc) if isinstance(exc, SyncError) else type(exc).__name__}
-        from retention import scheduled
         try:
-            if previous_refs is None:
-                previous_refs=set(self.state["records"])
             report = scheduled(self, status, previous_refs=previous_refs)
             status["cleanup_plan"] = report["id"]
             cleanup = {"ok": report["outcome"] != "blocked", "outcome": report["outcome"],

@@ -7,8 +7,8 @@ import tempfile
 import time
 import uuid
 from pathlib import Path
-from amber_sync import (PRODUCTS, InsufficientSpace, SyncError, atomic_json, checksum_text, confined,
-                        digest, inventory, key, log, release_record, require, sync_dir)
+from amber_sync import (NAME, PRODUCTS, SHA, InsufficientSpace, SyncError, atomic_json, checksum_text, confined,
+                        digest, index_row, inventory, key, log, release_record, require, sync_dir)
 from site_builder import active_pair, deployment
 
 DAY = 86400
@@ -27,24 +27,76 @@ def policy(engine, enabled):
     atomic_json(confined(engine.root,'private/retention-policy.json'),{'schema':1,'enabled':enabled})
     log('retention_policy',enabled=enabled)
 
+def retention_enabled(engine):
+    settings = confined(engine.root, 'private/retention-policy.json')
+    if not settings.exists():
+        return False
+    value = json.loads(settings.read_text())
+    require(isinstance(value, dict) and type(value.get('schema')) is int and value['schema'] == 1
+            and type(value.get('enabled')) is bool, 'INVALID_POLICY')
+    return value['enabled']
+
+
+def unique_index_fields(pairs):
+    fields = dict(pairs)
+    require(len(fields) == len(pairs), 'DUPLICATE_INDEX_FIELD')
+    return fields
+
+
+def validate_index_asset(asset, expected_path):
+    require(isinstance(asset, dict) and set(asset) == {'size', 'sha256', 'path'}
+            and type(asset['size']) is int and asset['size'] > 0
+            and isinstance(asset['sha256'], str) and SHA.fullmatch(asset['sha256'])
+            and asset['path'] == expected_path, 'INVALID_INDEX_ASSET')
+
+
+def read_index(engine, *, allow_legacy=False, allow_missing=False):
+    path = confined(engine.root, 'public/mirror/index.json')
+    if allow_missing and not path.exists():
+        return {}
+    index = json.loads(path.read_text(encoding='utf-8'), object_pairs_hook=unique_index_fields)
+    require(isinstance(index, dict) and set(index) == {'schema', 'products'}
+            and type(index['schema']) is int and index['schema'] == 1
+            and isinstance(index['products'], dict), 'INCOMPLETE_INDEX')
+    products = index['products']
+    legacy = set(products) == {'AMBER', 'AmberE'}
+    require(allow_legacy or not legacy, 'LEGACY_MIRROR_INDEX')
+    require(legacy or set(products) == set(PRODUCTS), 'INCOMPLETE_INDEX')
+    for product, row in products.items():
+        require(isinstance(row, dict) and set(row) == {'repo', 'versions'}
+                and row['repo'] == PRODUCTS[product] and isinstance(row['versions'], dict), 'INVALID_INDEX')
+        for version, published in row['versions'].items():
+            key(version)
+            valid_keys = {'files', 'compatibility'} if product == 'AmberLink' else {'files'}
+            require(isinstance(published, dict) and set(published) <= valid_keys
+                    and isinstance(published.get('files'), dict) and published['files'], 'INVALID_INDEX_VERSION')
+            prefix = f'/mirror/v1/{product.lower()}/{version}/'
+            for name, asset in published['files'].items():
+                require(NAME.fullmatch(name), 'INVALID_INDEX_FILENAME')
+                validate_index_asset(asset, prefix + name)
+            if 'compatibility' in published:
+                validate_index_asset(published['compatibility'], prefix + 'compatibility.json')
+                require(published['compatibility']['size'] <= 64_000, 'INVALID_INDEX_COMPATIBILITY')
+            # Only the verified journal can authorize the retention of an indexed ready version.
+            ident = product + '/' + version
+            record = engine.state['records'].get(ident)
+            if record and record['status'] == 'ready':
+                release = record['release']
+                require(record['product'] == release['product'] == product
+                        and record['version'] == release['version'] == version
+                        and release['repo'] == row['repo']
+                        and engine.state['observations'].get(ident) == release['identity']
+                        and index_row(record) == published, 'INDEX_RECORD_MISMATCH')
+    return products
+
+
+def indexed_refs(products):
+    return {product + '/' + version for product, row in products.items() for version in row['versions']}
+
+
 def index_refs(engine):
-    index=json.loads(confined(engine.root,'public/mirror/index.json').read_text())
-    require(isinstance(index,dict) and index.get('schema')==1 and isinstance(index.get('products'),dict),
-            'INCOMPLETE_INDEX')
-    products=set(index['products'])
-    require(products!={'AMBER','AmberE'},'LEGACY_MIRROR_INDEX')
-    require(products==set(PRODUCTS),'INCOMPLETE_INDEX')
-    refs=set()
-    for p,repo in PRODUCTS.items():
-        row=index['products'][p]
-        require(row['repo']==repo and isinstance(row['versions'],dict),'INVALID_INDEX')
-        for v,vrow in row['versions'].items():
-            key(v)
-            require(isinstance(vrow['files'],dict),'INVALID_INDEX')
-            for name,asset in vrow['files'].items():
-                require(asset['path']==f'/mirror/v1/{p.lower()}/{v}/{name}' and Path(name).name==name,'INVALID_INDEX_PATH')
-            refs.add(p+'/'+v)
-    return refs
+    return indexed_refs(read_index(engine))
+
 
 def page_refs(engine):
     refs=set()
@@ -162,11 +214,8 @@ def scheduled(engine,status,dry=False,previous_refs=()):
             report['staging_entries']=staging_count
             raise SyncError('STAGING_REVIEW_REQUIRED')
         require(all(r['status'] in ('ready','quarantined','gc-moving','gc-held','gc-purging','gc-released') for r in engine.state['records'].values()),'INCOMPLETE_STATE')
-        settings=confined(engine.root,'private/retention-policy.json')
-        if settings.exists():
-            p=json.loads(settings.read_text())
-            require(p['schema']==1 and type(p['enabled']) is bool,'INVALID_POLICY')
-            if p['enabled'] and not dry:report['mode']='enabled'
+        if retention_enabled(engine) and not dry:
+            report['mode']='enabled'
         keep=listed_versions(engine)
         indexed=index_refs(engine)|set(previous_refs)|page_refs(engine)
         eligible=[]
