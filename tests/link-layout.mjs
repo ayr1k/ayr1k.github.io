@@ -28,11 +28,28 @@ try{
    const overflow=await page.locator('.link-release').evaluate(n=>n.scrollWidth-n.clientWidth);assert.ok(overflow<=1,'Link article overflows '+overflow);
    const name=[language,width+'x'+height,scale,state].join('-')+'.png';await page.screenshot({path:resolve(out,name)});summary.push({host,width,height,scale,language,state,file:name});
   }
-  const cards=page.locator('.link-artifact');broken=true;await cards.first().getByRole('button').click();await cards.first().getByRole('status').waitFor();await capture('mirror-error');
+  const cards=page.locator('.link-artifact');
+  const downloadLinks=await cards.locator('a').evaluateAll(links=>links.map(link=>link.href));
+  const official='https://amber.ayuki-ayr1k.com';
+  assert.deepEqual(downloadLinks.sort(),Object.values(files).map(file=>official+file.path).sort());
+  assert.ok(downloadLinks.every(url=>!url.includes('github.com')));
+  for(const card of await cards.all())assert.equal(await card.locator('details code').textContent(),sha);
+  broken=true;await cards.first().getByRole('button').click();await cards.first().getByRole('status').waitFor();await capture('mirror-error');
   broken=false;await cards.first().getByRole('button').click();await cards.first().locator('a[download]').waitFor();await capture('verified');
   offline=true;await page.reload();await page.getByText(/官网暂不可用|The AMBER feed is unavailable/).first().waitFor();await capture('cached-release');
   await page.evaluate(()=>localStorage.removeItem('amberlink-mirror-release-v1'));await page.reload();await page.locator('.link-release section[role=status]').waitFor();await capture('unavailable');
-  await page.goto('https://'+host+'/#/sdk/2.0');await page.locator('.link-release a').first().waitFor();await capture('sdk');await page.locator('.link-release a').first().click();await page.getByText(/bulk.bin/).first().waitFor();
+  await page.goto('https://'+host+'/#/sdk/2.0');await page.locator('.link-release a').first().waitFor();await page.getByText(/SDK 1\.1/).waitFor();await capture('sdk');await page.locator('.link-release a').first().click();await page.getByText(/bulk.bin/).first().waitFor();
+  for(const [product,repo,query] of [['AMBER','ayr1k/amber-launcher',''],['AmberE','ayr1k/AmberE','?product=ambere']]){
+   await page.goto('https://'+host+'/#/download'+query);
+   await page.locator('.download-main h2').getByText('1.7.12',{exact:true}).waitFor();
+   const names=await page.locator('.platform-actions a').evaluateAll(links=>links.map(link=>link.href));
+   assert.equal(names.length,5);
+   assert.ok(names.every(url=>url.startsWith('https://github.com/'+repo+'/releases/download/v1.7.12/'+product+'-')));
+   const link=page.getByRole('link',{name:language==='en'?'Download AmberLink':'AmberLink 下载',exact:true});
+   assert.equal(await link.getAttribute('href'),'#/amberlink');
+   await link.click();
+   await page.getByRole('heading',{name:'AmberLink',exact:true}).waitFor();
+  }
   await context.close();
  }
  await writeFile(resolve(out,'dimensions.json'),JSON.stringify(summary,null,2));

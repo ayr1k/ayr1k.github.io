@@ -27,6 +27,7 @@ export function LinkPage({en}){
 export function SDKPage({en}){
  const t=(a,b)=>en?b:a;
  return <article className="page article link-release"><h1>{t('插件开发文档','Plugin development')} · SDK 2.0</h1>
+ <p>{t('SDK 2.0 文档适用于支持该 SDK 的启动器版本。AMBER 和 AmberE 1.7.12 请使用随包的 SDK 1.1 说明。','Use this SDK 2.0 reference with a launcher version that supports it. AMBER and AmberE 1.7.12 use the bundled SDK 1.1 guide.')}</p>
  <p>{t('在启动器「设置 → 开发者模式」打开随包作者说明，使用同一版的类型定义、模板和离线打包工具。','Open the bundled author guide under Settings → Developer mode. Use the matching type definitions, templates and offline packager.')}</p>
  <h2>{t('开发与安装','Build and install')}</h2><p>{t('在独立目录中创建 manifest.json 和 JavaScript 入口，声明所需权限。载入开发副本测试，手动重载，再将生成的 .amberplugin 导入启动器。','Create manifest.json and a JavaScript entry in an independent directory. Declare permissions, load and reload the development copy, then import the packaged .amberplugin.')}</p>
  <a href={en?'./sdk/2.0/en.txt':'./sdk/2.0/zh.txt'}>{t('打开版本化 API 参考','Open the versioned API reference')}</a></article>;
