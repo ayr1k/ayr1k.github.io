@@ -23,6 +23,9 @@ def fixture(product="AMBER", version="1.7.4"):
     for suffix in ("Setup-x64.exe", "mac-x64.zip", "mac-arm64.zip", "linux-x64.deb",
                    "freebsd-x64-experimental.tar.gz"):
         files[f"{product}-{version}-{suffix}"] = (product + version + suffix).encode()
+    if product=="AmberLink":
+        files={f"AmberLink-{version}-{suffix}":suffix.encode() for suffix in ("Android.apk","Setup-x64.exe")}
+        files["compatibility.json"]=b'{}'
     files["SHA256SUMS.txt"] = "".join(
         f"{hashlib.sha256(value).hexdigest()}  {name}\n" for name, value in files.items()).encode()
     assets = [{"id": i + 100, "name": name, "size": len(value),
@@ -93,6 +96,82 @@ class SyncTests(unittest.TestCase):
             path = self.root / "public/mirror" / entry["path"].removeprefix("/mirror/v1/")
             self.assertEqual(sync.digest(path), entry["sha256"])
         self.assertNotIn("1.7.4", manifest["products"]["AmberE"]["versions"])
+
+    def test_amberlink_manifest_has_compatibility_metadata(self):
+        self.add_sync("AmberLink", "1.8.10")
+        self.engine.manifest()
+        index = json.loads((self.root / "public/mirror/index.json").read_text())
+        row = index["products"]["AmberLink"]["versions"]["1.8.10"]
+        entry = row["compatibility"]
+        self.assertEqual(entry["path"], "/mirror/v1/amberlink/1.8.10/compatibility.json")
+        self.assertEqual(entry["sha256"], hashlib.sha256(b"{}").hexdigest())
+        self.assertEqual(set(row["files"]), {"AmberLink-1.8.10-Setup-x64.exe", "AmberLink-1.8.10-Android.apk"})
+
+    def test_private_link_token_is_scoped_and_never_redirected(self):
+        api = sync.GitHub(self.root, "fixture_only_token_123456789")
+        requests = []
+        api.http = type("FakeTransport", (), {"open": lambda self, r, timeout: requests.append(r)})()
+        prefix = "https://api.github.com/repos/"
+        for path in ("ayr1k/amberLink/releases?per_page=100", "ayr1k/amberLink/releases/assets/123",
+                     "ayr1k/amberLink/releases/tags/v1.8.0", "ayr1k/amberLink/releases/tags/other",
+                     "ayr1k/amberLink/contents/README.md", "ayr1k/amber-launcher/releases"):
+            api.open(prefix + path)
+        self.assertEqual([r.has_header("Authorization") for r in requests], [True, True, True, False, False, False])
+        redirected = sync.SafeRedirect().redirect_request(
+            requests[1], None, 302, "Found", {}, "https://release-assets.githubusercontent.com/fixture")
+        self.assertFalse(redirected.has_header("Authorization"))
+        digest = hashlib.sha256(b"asset").hexdigest()
+        with patch.object(api, "open", return_value=type("Body", (io.BytesIO,), {"headers": {}})(b"asset")) as opened:
+            api.download({"url": "https://github.com/ayr1k/amberLink/releases/download/v1.8.10/compatibility.json",
+                          "id": 123, "size": 5, "sha256": digest}, self.root / "asset")
+        self.assertEqual(opened.call_args.args[0], prefix + "ayr1k/amberLink/releases/assets/123")
+        self.assertEqual(opened.call_args.args[1]["Accept"], "application/octet-stream")
+
+    def test_private_link_preflight_verifies_all_files_outside_the_mirror(self):
+        version = "1.8.0"
+        release = self.api.add("AmberLink", version)
+        cfg = {"mirror_private_amberlink": True, "mirror_private_amberlink_versions": [version]}
+        pin = hashlib.sha256(b"{}").hexdigest()
+        with patch.object(self.api, "json", create=True, return_value=release) as lookup, \
+                patch.object(self.api, "download", wraps=self.api.download) as download:
+            sync.verify_private_link(cfg, version, pin, self.api)
+        lookup.assert_called_once_with("/repos/ayr1k/amberLink/releases/tags/v1.8.0")
+        self.assertEqual(download.call_count, 4)
+        for call in download.call_args_list:
+            destination = call.args[1]
+            self.assertFalse(destination.is_relative_to(self.root))
+            self.assertFalse(destination.exists())
+        self.assertFalse(self.engine.state_path.exists())
+        self.assertFalse((self.root / "public/mirror/index.json").exists())
+
+    def test_private_link_preflight_rejects_mismatched_pin_and_extra_assets(self):
+        version = "1.8.0"
+        release = self.api.add("AmberLink", version)
+        cfg = {"mirror_private_amberlink": True, "mirror_private_amberlink_versions": [version]}
+        with patch.object(self.api, "json", create=True, return_value=release) as lookup:
+            with self.assertRaisesRegex(sync.SyncError, "AMBERLINK_VERSION_NOT_APPROVED"):
+                sync.verify_private_link(cfg, "1.8.1", "a" * 64, self.api)
+            lookup.assert_not_called()
+            with self.assertRaisesRegex(sync.SyncError, "LINK_COMPATIBILITY_PIN_MISMATCH"):
+                sync.verify_private_link(cfg, version, "a" * 64, self.api)
+            release["assets"].append({**release["assets"][0], "id": 1, "name": "internal.json"})
+            with self.assertRaisesRegex(sync.SyncError, "UNEXPECTED_LINK_ASSET_SET"):
+                sync.verify_private_link(cfg, version, hashlib.sha256(b"{}").hexdigest(), self.api)
+        self.assertEqual(self.api.downloads, 0)
+
+    def test_private_link_sync_publishes_only_approved_versions(self):
+        self.api.add("AmberLink", "1.8.10")
+        self.api.add("AmberLink", "1.8.11")
+        cfg = dict(self.config, mirror_private_amberlink=True)
+        with self.assertRaisesRegex(sync.SyncError, "AMBERLINK_MIRROR_VERSIONS_REQUIRED"):
+            sync.Engine(cfg, self.api)
+        cfg["mirror_private_amberlink_versions"] = ["1.8.10"]
+        engine = sync.Engine(cfg, self.api)
+        engine.sync_product("AmberLink")
+        engine.manifest()
+        index = json.loads((self.root / "public/mirror/index.json").read_text())
+        self.assertEqual(list(index["products"]["AmberLink"]["versions"]), ["1.8.10"])
+        self.assertFalse((self.root / "public/mirror/amberlink/1.8.11").exists())
 
     def test_no_update_does_not_redownload(self):
         self.add_sync()
@@ -262,7 +341,7 @@ class SyncTests(unittest.TestCase):
         legacy = self.root / "public/mirror/unmanaged.exe"
         legacy.write_bytes(b"not managed")
         plan = self.engine.plan()
-        self.assertEqual({c["id"] for c in plan["candidates"]}, {"AMBER/1.0.1", "AmberE/1.0.1"})
+        self.assertEqual({c["id"] for c in plan["candidates"]}, {"AMBER/1.0.1", "AmberE/1.0.1", "AmberLink/1.0.1"})
         self.assertTrue((self.root / "public/mirror/amber/1.0.1").is_dir())
         self.engine.quarantine(plan["id"])
         self.assertFalse((self.root / "public/mirror/amber/1.0.1").exists())
@@ -348,7 +427,7 @@ class ValidationTests(unittest.TestCase):
 
     def test_actual_public_174_metadata_matches_supported_schema(self):
         data = json.loads((Path(__file__).parent / "releases-1.7.4.json").read_text())
-        self.assertEqual(set(data), set(sync.PRODUCTS))
+        self.assertEqual(set(data), {"AMBER","AmberE"})
         for product, release in data.items():
             record = sync.release_record(product, release)
             self.assertEqual(sum(a["installer"] for a in record["files"].values()), 5)

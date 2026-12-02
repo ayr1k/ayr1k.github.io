@@ -1,0 +1,9 @@
+AMBER / AmberE community SDK 2.0 candidate reference
+Declare manifest.sdk as {"min":2,"max":2}. Existing 1.0/1.1 plugins keep their original API, private storage and grants.
+Use home and navigation to mount commands on the launch page and primary navigation. Register each with amber.commands.register(extensionId, handler). A content extension supplies a catalogue in Downloads.
+content.provide → amber.content.publish(extensionId,[{projectId,title}]). Use a Modrinth project ID or cf- followed by a numeric CurseForge ID. The user selects a compatible version, reviews dependencies and confirms installation through the usual task centre.
+tasks.create → await amber.background.start(title) returns an owned task ID. Call update(id,percent) with an integer from 0 to 100 and finish(id) on completion. Listen to amber.on('tasks.cancelled',({id})=>...) to stop work. Limit four active tasks per plugin.
+plugins.message → amber.plugins.send(targetPluginId,body). Both peers must be running and grant messaging. Receive amber.on('plugins.message',({from,body})=>...). The host verifies sender identity. Limit 8192 bytes.
+assets.read → amber.assets.read(offset,length) reads up to 24576 bytes of the bundled bulk.bin as Base64. Check amber.has before using optional capabilities, handle revocation errors, and use amber.storage.get/set for private data. Start the launcher with --no-plugins for safe mode.
+Copy examples/community-catalog or examples/anvil-order and load the folder in Developer mode. Reload after editing. Run node package.mjs pack SOURCE OUTPUT.amberplugin and node package.mjs check OUTPUT.amberplugin. Import, enable and grant access.
+For the offline atlas copy examples/offline-atlas and run node generate-atlas.mjs COPY to create a 64 MiB bulk.bin before packing. The plugin reads one page at a time.

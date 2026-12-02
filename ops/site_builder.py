@@ -61,8 +61,8 @@ def extract_source(data, destination):
 
 def source_pins(source):
     catalog = json.loads((source / "src/download-catalog.json").read_text())
-    require(set(catalog) == set(PRODUCTS), "INVALID_DOWNLOAD_CATALOG")
-    pins = {product: {entry["version"]} for product, entry in catalog.items()}
+    require(set(catalog) in (set(PRODUCTS), {"AMBER","AmberE"}), "INVALID_DOWNLOAD_CATALOG")
+    pins = {p: ({catalog[p]["version"]} if p in catalog else set()) for p in PRODUCTS}
     for product, entry in catalog.items():
         require(entry["repo"] == PRODUCTS[product], "CATALOG_PRODUCT_MISMATCH")
         key(entry["version"])
@@ -164,11 +164,12 @@ def deployment(engine, name):
     require(COMMIT.fullmatch(name), "INVALID_DEPLOYMENT_NAME")
     path = confined(engine.root, "public/sites/" + name)
     data = json.loads((path / "_amber-deployment.json").read_text())
-    require(data.get("commit") == name and set(data.get("pins", {})) == set(PRODUCTS),
+    require(data.get("commit") == name and set(data.get("pins", {})) in (set(PRODUCTS), {"AMBER","AmberE"}),
             "INVALID_DEPLOYMENT_METADATA")
     for versions in data["pins"].values():
         for version in versions:
             key(version)
+    data["pins"].setdefault("AmberLink", [])
     return path, data
 
 

@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "scope": "temporary directories only",
+  "test": "python -m unittest discover -s ops/tests -p test_retention.py -v",
+  "products": [
+    "AMBER",
+    "AmberE",
+    "AmberLink"
+  ],
+  "protected": [
+    "latest 5 verified stable per product",
+    "current and rollback deployment references",
+    "index before and after successful sync",
+    "restored versions",
+    "unfinished transfers"
+  ],
+  "default": "preview",
+  "activation": "cleanup-enable",
+  "pause": "cleanup-disable",
+  "restore": "cleanup-restore PRODUCT VERSION",
+  "isolationHours": 24,
+  "maxVersionsPerRun": 2,
+  "firstProductionPreview": [
+    "After approval to deploy and before enabling cleanup, record the run ID and committed site/rollback pointers.",
+    "Confirm all product and website components succeeded, staging is empty, each candidate has a managed path, and restored bytes match SHA-256.",
+    "Read the first private/plans/ID.json. Confirm recovered bytes and all protected references against the index and both sites. Leave preview enabled on uncertainty."
+  ],
+  "tested": [
+    "dry run leaves mirror bytes present",
+    "failed website sync skips entire batch",
+    "explicit page and index references skip",
+    "no purge at 86399 s",
+    "corrupt remote recovery bytes skip",
+    "move survives restart, unknown files skip",
+    "verified purge removes stored files and the quarantine directory",
+    "restore after release recreates bytes and pins the version"
+  ],
+  "testClock": "Injected; elapsed time advanced; removal and recovery use real disk I/O.",
+  "productionActions": [],
+  "capacityAcceptance": {
+    "sourceRevision": "eb7be4c5989ceee90efb54b8eb23402dbb4d8a0f",
+    "testedCheckout": "505249f6fc3180bbb516c8529dd9fa1e368fa7c9",
+    "job": "https://github.com/ayr1k/ayr1k.github.io/actions/runs/46757833792/job/143038147012",
+    "archive": "https://github.com/ayr1k/ayr1k.github.io/actions/runs/46757833792/artifacts/15545971933",
+    "archiveDigest": "sha256:2d0c53dbf44363c1b9abd566bc02c8174936ee180339aadb6e059697ab43d90b",
+    "file": "retention-disk-result.json"
+  }
+}

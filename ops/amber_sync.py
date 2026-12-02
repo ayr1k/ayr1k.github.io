@@ -17,15 +17,24 @@ import re
 import shutil
 import stat
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
 
-PRODUCTS = {"AMBER": "ayr1k/amber-launcher", "AmberE": "ayr1k/AmberE"}
+PRODUCTS = {"AMBER": "ayr1k/amber-launcher", "AmberE": "ayr1k/AmberE", "AmberLink": "ayr1k/amberLink"}
 WEBSITE = "ayr1k/ayr1k.github.io"
-VERSION = re.compile(r"(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\Z")
+TRANSIENT_GITHUB_ERRORS = {"GITHUB_RATE_LIMIT_OR_FORBIDDEN", "GITHUB_UNAVAILABLE"}
+LINK_REPO = PRODUCTS["AmberLink"]
+VERSION_PATTERN = r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)"
+VERSION = re.compile(VERSION_PATTERN + r"\Z")
+LINK_RELEASE_PATH = re.compile(
+    rf"/repos/{re.escape(LINK_REPO)}/releases"
+    rf"(?:/[1-9][0-9]*(?:/assets)?|/assets/[1-9][0-9]*|/tags/v{VERSION_PATTERN})?\Z")
+LINK_BROWSER_ASSET = re.compile(
+    rf"https://github\.com/{re.escape(LINK_REPO)}/releases/download/v[0-9.]+/[A-Za-z0-9.\-]+\Z")
 SHA = re.compile(r"[a-f0-9]{64}\Z")
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9.\-]*\Z")
 INSTALLER = re.compile(
@@ -39,6 +48,14 @@ ARCHIVE = re.compile(r"\.(?:exe|msi|zip|deb|rpm|AppImage|dmg|pkg|tar\.gz)\Z")
 
 class SyncError(Exception):
     """Messages are fixed operational codes: no server response or signed URL."""
+
+
+class InsufficientSpace(SyncError):
+    def __init__(self, available, reserve, required):
+        super().__init__("INSUFFICIENT_DISK_SPACE")
+        self.space = {"available_bytes": available, "reserve_bytes": reserve,
+                      "recovery_bytes": required, "required_free_bytes": reserve + required,
+                      "additional_bytes": max(0, reserve + required - available)}
 
 
 def require(condition, message):
@@ -158,17 +175,25 @@ class SafeRedirect(urllib.request.HTTPRedirectHandler):
 
 
 class GitHub:
-    def __init__(self, cache):
+    def __init__(self, cache, private_link_token=None):
         self.cache = cache
-        # Public repos need no token. No proxy credentials or user netrc involved.
+        self.private_link_token = private_link_token
+        # No proxy credentials or user netrc. If enabled, scope the service
+        # credential to the exact private AmberLink releases API.
         self.http = urllib.request.build_opener(urllib.request.ProxyHandler({}), SafeRedirect())
 
     def open(self, url, headers=None):
         trusted_url(url)
         for attempt in range(3):
             try:
-                return self.http.open(urllib.request.Request(url, headers={
-                    "User-Agent": "AMBER-public-mirror/1", **(headers or {})}), timeout=30)
+                request = urllib.request.Request(url, headers={
+                    "User-Agent": "AMBER-public-mirror/1", **(headers or {})})
+                destination = urllib.parse.urlsplit(url)
+                if (self.private_link_token and destination.hostname == "api.github.com"
+                        and LINK_RELEASE_PATH.fullmatch(destination.path)):
+                    # urllib deliberately omits unredirected headers from redirect requests.
+                    request.add_unredirected_header("Authorization", "Bearer " + self.private_link_token)
+                return self.http.open(request, timeout=30)
             except urllib.error.HTTPError as exc:
                 if exc.code == 304:
                     raise
@@ -232,10 +257,15 @@ class GitHub:
 
     def download(self, asset, destination):
         """Restart bounded failed transfers; never append or execute payloads."""
+        url, headers = asset["url"], None
+        if self.private_link_token and LINK_BROWSER_ASSET.fullmatch(url):
+            require(type(asset["id"]) is int and asset["id"] > 0, "INVALID_ASSET_ID")
+            url = f"https://api.github.com/repos/{LINK_REPO}/releases/assets/{asset['id']}"
+            headers = {"Accept": "application/octet-stream", "X-GitHub-Api-Version": "2022-11-28"}
         for attempt in range(3):
             started = time.monotonic()
             try:
-                with self.open(asset["url"]) as response, destination.open("wb") as output:
+                with self.open(url, headers) as response, destination.open("wb") as output:
                     length = response.headers.get("Content-Length")
                     require(length is None or length == str(asset["size"]), "DOWNLOAD_SIZE_HEADER")
                     size, sha = 0, hashlib.sha256()
@@ -308,12 +338,12 @@ def release_record(product, release):
         observed.append({field: asset.get(field) for field in
                          ("id", "name", "size", "digest", "updated_at", "state", "browser_download_url")})
         suffix = name[len(prefix):] if name.startswith(prefix) else ""
-        installer = bool(INSTALLER.fullmatch(suffix))
+        installer = suffix in {"Android.apk", "Setup-x64.exe"} if product == "AmberLink" else bool(INSTALLER.fullmatch(suffix))
         provenance = suffix.endswith(".provenance.json") and bool(
             INSTALLER.fullmatch(suffix.removesuffix(".provenance.json")))
         checksum = name in ("SHA256SUMS", "SHA256SUMS.txt")
         source = name == prefix + "source.zip"
-        if not (installer or provenance or checksum):
+        if not (installer or provenance or checksum or (product == "AmberLink" and name == "compatibility.json")):
             require(not ARCHIVE.search(name) or source, "UNRECOGNIZED_INSTALLER_REQUIRES_REVIEW")
             excluded.append(name)
             continue
@@ -327,6 +357,8 @@ def release_record(product, release):
         require(asset.get("browser_download_url") == url, "ASSET_REPO_VERSION_MISMATCH")
         files[name] = {"id": asset_id, "size": size, "sha256": sha[7:], "url": url,
                        "installer": installer}
+    if product == "AmberLink":
+        require({prefix+"Setup-x64.exe", prefix+"Android.apk","compatibility.json"}.issubset(files), "INCOMPLETE_LINK_RELEASE")
     require(any(a["installer"] for a in files.values()), "NO_SUPPORTED_INSTALLERS")
     identity = {"id": release["id"], "tag": release["tag_name"],
                 "published_at": release["published_at"],
@@ -368,6 +400,72 @@ def check_release_checksums(directory, record):
                 require(checksums.get(filename) == asset["sha256"], "CHECKSUM_METADATA_CONFLICT")
 
 
+def approved_private_link_versions(config):
+    enabled = config.get("mirror_private_amberlink", False)
+    require(type(enabled) is bool, "INVALID_PRIVATE_LINK_CONFIG")
+    if not enabled:
+        return None
+    versions = config.get("mirror_private_amberlink_versions")
+    require(isinstance(versions, list) and versions, "AMBERLINK_MIRROR_VERSIONS_REQUIRED")
+    for version in versions:
+        key(version)
+    require(len(set(versions)) == len(versions), "DUPLICATE_AMBERLINK_MIRROR_VERSION")
+    return frozenset(versions)
+
+
+def configured_private_link_token():
+    directory = os.environ.get("CREDENTIALS_DIRECTORY")
+    require(directory and Path(directory).is_absolute(), "AMBERLINK_MIRROR_CREDENTIAL_REQUIRED")
+    try:
+        file = confined(Path(directory), "amberlink-mirror-github")
+        require(file.is_file() and file.stat().st_size <= 1024, "AMBERLINK_MIRROR_CREDENTIAL_REQUIRED")
+        token = file.read_text(encoding="ascii").strip()
+    except (OSError, UnicodeError):
+        raise SyncError("AMBERLINK_MIRROR_CREDENTIAL_REQUIRED") from None
+    require(re.fullmatch(r"[A-Za-z0-9_]{20,512}", token), "INVALID_AMBERLINK_MIRROR_CREDENTIAL")
+    return token
+
+
+def verify_private_link(config, version, compatibility_sha256, github=None):
+    """Verify an approved private release without touching mirror or website state."""
+    key(version)
+    require(version in (approved_private_link_versions(config) or ()), "AMBERLINK_VERSION_NOT_APPROVED")
+    require(SHA.fullmatch(compatibility_sha256), "INVALID_COMPATIBILITY_SHA256")
+    with tempfile.TemporaryDirectory(prefix="amberlink-release-preflight-") as directory:
+        stage = Path(directory)
+        api = github or GitHub(stage, configured_private_link_token())
+        release = api.json(f"/repos/{LINK_REPO}/releases/tags/v{version}")
+        require(release.get("tag_name") == f"v{version}", "RELEASE_CHANGED_DURING_INSPECTION")
+        record = release_record("AmberLink", api.inspect(LINK_REPO, release))
+        require(record["version"] == version, "RELEASE_CHANGED_DURING_INSPECTION")
+        expected = {f"AmberLink-{version}-Setup-x64.exe", f"AmberLink-{version}-Android.apk",
+                    "compatibility.json", "SHA256SUMS.txt"}
+        require(not record["excluded"] and set(record["files"]) == expected, "UNEXPECTED_LINK_ASSET_SET")
+        compatibility = record["files"]["compatibility.json"]
+        require(compatibility["size"] <= 64_000 and compatibility["sha256"] == compatibility_sha256,
+                "LINK_COMPATIBILITY_PIN_MISMATCH")
+        for name, asset in record["files"].items():
+            api.download(asset, stage / name)
+        check_release_checksums(stage, record)
+        fresh = release_record("AmberLink", api.release(LINK_REPO, release["id"]))
+        require(fresh == record, "UPSTREAM_CHANGED_DURING_DOWNLOAD")
+
+
+def index_row(record):
+    product, version = record["product"], record["version"]
+    prefix = f"/mirror/v1/{product.lower()}/{version}/"
+    assets = record["release"]["files"]
+
+    def entry(name):
+        return {"size": assets[name]["size"], "sha256": assets[name]["sha256"], "path": prefix + name}
+
+    row = {"files": {name: entry(name) for name, asset in assets.items() if asset["installer"]}}
+    compatibility = assets.get("compatibility.json")
+    if product == "AmberLink" and compatibility and 0 < compatibility["size"] <= 64_000:
+        row["compatibility"] = entry("compatibility.json")
+    return row
+
+
 class Engine:
     def __init__(self, config, github=None):
         self.config = config
@@ -383,7 +481,9 @@ class Engine:
         self.private = self.root / "private"
         self.public = self.root / "public"
         self.state_path = confined(self.root, "private/state.json")
-        self.api = github or GitHub(self.private / "cache")
+        self.private_link_versions = approved_private_link_versions(config)
+        self.api = github or GitHub(self.private / "cache",
+                                    configured_private_link_token() if self.private_link_versions else None)
         self.state = self.read_state()
         from site_builder import recover_website
         recover_website(self)
@@ -399,8 +499,10 @@ class Engine:
         atomic_json(self.state_path, self.state)
 
     def space(self, required):
-        require(shutil.disk_usage(self.root).free >= required + self.config.get("reserve_bytes", 2 * 1024 ** 3),
-                "INSUFFICIENT_DISK_SPACE")
+        available = shutil.disk_usage(self.root).free
+        reserve = self.config.get("reserve_bytes", 2 * 1024 ** 3)
+        if available < required + reserve:
+            raise InsufficientSpace(available, reserve, required)
 
     def activation(self):
         receipt = Path(self.config["activation_receipt"])
@@ -412,18 +514,30 @@ class Engine:
                 data.get("patch_reconciled") is True and data.get("nginx_checked") is True,
                 "MIGRATION_NOT_VERIFIED")
 
-    def manifest(self):
-        products = {p: {"repo": repo, "versions": {}} for p, repo in PRODUCTS.items()}
+    def manifest(self, *, preserve_history=None):
+        from retention import listed_versions, read_index, retention_enabled
+        previous_index = read_index(self, allow_legacy=True, allow_missing=True)
+        if preserve_history is None:
+            preserve_history = not retention_enabled(self)
+        retained = listed_versions(self)
+        recovered = [record for record in self.state["records"].values()
+                     if record["status"] == "ready" and record.get("restore_compat_index")]
+        if preserve_history:
+            for product in ("AMBER", "AmberE"):
+                retained[product].update(previous_index.get(product, {}).get("versions", {}))
+            for record in recovered:
+                retained[record["product"]].add(record["version"])
+        products = {product: {"repo": repo, "versions": {}} for product, repo in PRODUCTS.items()}
         for record in self.state["records"].values():
-            if record["status"] != "ready":
-                continue
             product, version = record["product"], record["version"]
-            files = {name: {"size": a["size"], "sha256": a["sha256"],
-                            "path": f"/mirror/v1/{product.lower()}/{version}/{name}"}
-                     for name, a in record["release"]["files"].items() if a["installer"]}
-            products[product]["versions"][version] = {"files": files}
+            if record["status"] == "ready" and version in retained[product]:
+                products[product]["versions"][version] = index_row(record)
         atomic_json(confined(self.root, "public/mirror/index.json"),
                     {"schema": 1, "products": products}, 0o644)
+        if recovered:
+            for record in recovered:
+                del record["restore_compat_index"]
+            self.save()
 
     def sync_release(self, product, release):
         record = release_record(product, release)
@@ -434,6 +548,10 @@ class Engine:
         self.state["observations"][record_id] = record["identity"]
         self.save()  # TOFU journal before downloads; a later replacement cannot be silently accepted.
         prior = self.state["records"].get(record_id)
+        failure = self.state.get("release_failures", {}).get(record_id, {})
+        restore_compat_index = (product in ("AMBER", "AmberE") and prior is not None
+                                and (prior.get("restore_compat_index")
+                                     or (prior["status"] == "held" and failure.get("code") in TRANSIENT_GITHUB_ERRORS)))
         destination = confined(self.root, f"public/mirror/{product.lower()}/{version}")
         if prior:
             require(prior["release"] == record, "UPSTREAM_ASSET_CHANGED")
@@ -442,6 +560,9 @@ class Engine:
             if destination.exists():
                 inventory(destination, record)
                 prior["status"] = "ready"  # Recover a rename committed before the state write.
+                if restore_compat_index:
+                    # Journal index restoration before dropping the old failure, including on restart.
+                    prior["restore_compat_index"] = True
                 self.save()
                 return "unchanged"
         require(not destination.exists(), "UNMANAGED_DESTINATION_EXISTS")
@@ -463,8 +584,10 @@ class Engine:
         stage.chmod(0o755)
         inventory(stage, record)
         sync_tree(stage)
-        self.state["records"][record_id] = {"product": product, "version": version,
-                                            "status": "pending", "release": record}
+        row = {"product": product, "version": version, "status": "pending", "release": record}
+        if restore_compat_index:
+            row["restore_compat_index"] = True
+        self.state["records"][record_id] = row
         self.save()
         destination.parent.mkdir(exist_ok=True, mode=0o755)
         require(not destination.exists(), "DESTINATION_RACE")
@@ -476,6 +599,11 @@ class Engine:
 
     def sync_product(self, product):
         releases = select_releases(self.api.releases(PRODUCTS[product]))
+        if product == "AmberLink" and self.private_link_versions is not None:
+            releases = {version: release for version, release in releases.items()
+                        if version in self.private_link_versions}
+        if product == "AmberLink" and not releases and not any(r["product"] == product for r in self.state["records"].values()):
+            return
         require(releases, "NO_STABLE_RELEASES")
         # Select the newest FIVE SUCCESSES, not merely five upstream tags.
         # Invalid/missing-digest releases do not consume a transfer or retention
@@ -493,7 +621,7 @@ class Engine:
                 release = releases[version]
                 record_id = product + "/" + version
                 prior = self.state['records'].get(record_id)
-                if prior and prior['status'] in ('quarantined','quarantining','restoring'):
+                if prior and prior['status'] in ('quarantined','quarantining','restoring','gc-moving','gc-held','gc-purging','gc-released'):
                     continue  # Operator quarantine is not automatically undone.
                 deferred = False
                 if version not in managed:
@@ -531,15 +659,21 @@ class Engine:
                 log("release", product=product, version=version, result=result)
             except (SyncError, OSError, ValueError, KeyError, TypeError) as exc:
                 code = str(exc) if isinstance(exc, SyncError) else type(exc).__name__
-                retained = self.state["records"].get(product + "/" + version)
-                if retained and retained["status"] in ("ready", "held"):
+                ident = product + "/" + version
+                retained = self.state["records"].get(ident)
+                transient = code in TRANSIENT_GITHUB_ERRORS
+                disposition = unresolved.get(ident, {}).get("code", code)
+                if retained and retained["status"] in ("ready", "held") and not transient:
                     retained["status"] = "held"
-                    self.save()
+                    retained.pop("restore_compat_index", None)
+                # A temporary failure must not replace the reason for a genuine integrity hold.
+                if not (transient and retained and retained["status"] == "held"):
+                    disposition = code
                 errors.append({"version": version, "code": code})
-                unresolved[product+'/'+version]={'code':code,'last_checked':int(time.time())}
+                unresolved[ident] = {"code": disposition, "last_checked": int(time.time())}
                 self.save()
                 log("release_failed", product=product, version=version, code=code)
-                if code in ('GITHUB_RATE_LIMIT_OR_FORBIDDEN','GITHUB_UNAVAILABLE'):
+                if transient:
                     break
         require(not errors, "PRODUCT_SYNC_FAILED")
 
@@ -618,7 +752,10 @@ class Engine:
         log("restored", product=product, version=version)
 
     def run(self, build=None):
+        from retention import indexed_refs, read_index, retention_enabled, scheduled
         self.activation()
+        previous_index = read_index(self, allow_legacy=True, allow_missing=True)
+        preserve_history = not retention_enabled(self) or set(previous_index) == {"AMBER", "AmberE"}
         old_status = self.private / "status.json"
         old = json.loads(old_status.read_text()) if old_status.exists() else {}
         status = {"schema": 1, "checked_at": int(time.time()), "components": {}}
@@ -629,8 +766,10 @@ class Engine:
             except (SyncError, OSError, ValueError, KeyError, TypeError) as exc:
                 status["components"][product] = {"ok": False, "code":
                     str(exc) if isinstance(exc, SyncError) else type(exc).__name__}
-        # A failure of one product must not suppress a success of the other or the website.
-        self.manifest()
+        # Defer historical index withdrawal if any release synchronization failed.
+        preserve_history = preserve_history or any(not item["ok"] for item in status["components"].values())
+        self.manifest(preserve_history=preserve_history)
+        previous_refs = indexed_refs(previous_index) if previous_index else set(self.state["records"])
         try:
             from site_builder import sync_website
             (build or sync_website)(self)
@@ -638,14 +777,22 @@ class Engine:
         except (SyncError, OSError, ValueError, KeyError, TypeError) as exc:
             status["components"]["website"] = {"ok": False, "code":
                 str(exc) if isinstance(exc, SyncError) else type(exc).__name__}
-        # No cleanup is performed by the scheduled task. Every plan remains reviewable.
         try:
-            status["cleanup_plan"] = self.plan()["id"]
+            report = scheduled(self, status, previous_refs=previous_refs)
+            status["cleanup_plan"] = report["id"]
+            cleanup = {"ok": report["outcome"] != "blocked", "outcome": report["outcome"],
+                       "mode": report["mode"], "plan": report["id"]}
+            if "skip" in report:
+                cleanup["code"] = report["skip"]
+            for field in ("space", "remediation", "retry"):
+                if field in report:
+                    cleanup[field] = report[field]
+            status["components"]["cleanup"] = cleanup
         except (SyncError, OSError, ValueError, KeyError, TypeError) as exc:
             status["components"]["cleanup"] = {"ok": False, "code":
                 str(exc) if isinstance(exc, SyncError) else type(exc).__name__}
         for component, value in status["components"].items():
-            value["last_success"] = status["checked_at"] if value["ok"] else \
+            value["last_success"] = status["checked_at"] if value["ok"] and value.get("outcome") != "skipped" else \
                 old.get("components", {}).get(component, {}).get("last_success")
         atomic_json(self.private / "status.json", status)
         log("run_complete", **status)
@@ -655,11 +802,16 @@ class Engine:
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", required=True)
-    parser.add_argument("command", choices=("run", "plan", "quarantine", "restore", "rollback", "resume-site", "status"))
+    parser.add_argument("command", choices=("run", "plan", "quarantine", "restore", "rollback", "resume-site", "status", "cleanup-enable", "cleanup-disable", "cleanup-preview", "cleanup-restore", "verify-private-link"))
     parser.add_argument("arguments", nargs="*")
     args = parser.parse_args()
     try:
         config = json.loads(Path(args.config).read_text())
+        if args.command == "verify-private-link":
+            require(len(args.arguments) == 2, "EXPECTED_VERSION_AND_COMPATIBILITY_SHA256")
+            verify_private_link(config, *args.arguments)
+            log("private_link_verified", version=args.arguments[0], assets=4)
+            return 0
         root = Path(config["root"])
         require(root.is_absolute() and not root.is_symlink(), "UNSAFE_ROOT")
         with locked(confined(root, "private/run.lock")):
@@ -680,6 +832,16 @@ def main():
             elif args.command == "resume-site":
                 from site_builder import resume_website
                 resume_website(engine)
+            elif args.command in ("cleanup-enable","cleanup-disable"):
+                from retention import policy
+                policy(engine,args.command == "cleanup-enable")
+            elif args.command == "cleanup-preview":
+                from retention import scheduled
+                log("preview", plan=scheduled(engine,json.loads((engine.private/"status.json").read_text()),dry=True))
+            elif args.command == "cleanup-restore":
+                from retention import restore
+                require(len(args.arguments)==2,"EXPECTED_PRODUCT_VERSION")
+                restore(engine,*args.arguments)
             elif args.command == "status":
                 log("status", status=json.loads((engine.private / "status.json").read_text()))
         return 0

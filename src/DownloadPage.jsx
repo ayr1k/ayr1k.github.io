@@ -37,7 +37,7 @@ export function DownloadPage({en,product}) {
  return <section className="page download-page">
   <span className="eyebrow">DOWNLOAD / {version}</span>
   <h1>{t('选择你的版本，开始下一次冒险。','Choose your edition. Start your next adventure.')}</h1>
-  <p className="lede">{t("1.7.12 社区 SDK 1.1 增加插件设置、图表、可筛选表格和游玩统计示例。本版启动器也为后续的 AmberLink 配套程序做好宿主适配。", "1.7.12 Community SDK 1.1 adds plugin settings, charts, filterable tables and a playtime example. This launcher release also prepares host compatibility for the upcoming AmberLink companion.")}</p>
+  <p className="lede">{t("1.7.12 社区 SDK 1.1 增加插件设置、图表、可筛选表格和游玩统计示例。本版启动器加入 AmberLink 宿主兼容。", "1.7.12 Community SDK 1.1 adds plugin settings, charts, filterable tables and a playtime example. This launcher release adds AmberLink host compatibility.")}{' '}<a href="#/amberlink">{t('AmberLink 下载','Download AmberLink')}</a></p>
   <nav className="edition-switch" aria-label={t('产品版本','Product edition')}>
    {['AMBER','AmberE'].map(name=><a key={name} href={'#/download'+(name==='AmberE'?'?product=ambere':'')} aria-current={product===name?'page':undefined}>{name}</a>)}
   </nav>

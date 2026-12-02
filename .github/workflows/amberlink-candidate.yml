@@ -1,0 +1,48 @@
+name: AmberLink candidate site
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      - name: Test the fixed-source release verifier
+        if: hashFiles('release/tools/verify_release.py') != ''
+        run: python3 -m unittest discover -s release/tools/tests -v
+      - name: Resolve the cross-repository candidate handoff
+        if: github.head_ref == 'codex/1.8.0-site-rc' || github.head_ref == 'codex/1.8.0-release-preparation'
+        env:
+          ACCEPTED_SITE_RC: 3f9af645802582fca070a6cae9dec2fb4a8bdea0
+        run: |
+          git merge-base --is-ancestor "$ACCEPTED_SITE_RC" HEAD
+          git diff --exit-code "$ACCEPTED_SITE_RC" HEAD -- release/1.8.0/
+          git worktree add --detach "$RUNNER_TEMP/reviewed-candidate" "$ACCEPTED_SITE_RC"
+          python3 "$RUNNER_TEMP/reviewed-candidate/release/1.8.0/verify.py" --output resolved-candidate.json
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('resolved-candidate.json') != ''
+        with:
+          name: resolved-candidate-inventory
+          path: resolved-candidate.json
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24.22.1'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.25.0
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm test:sites
+      - run: pnpm test:mirror
+      - name: Check scoped AmberLink mirror ingestion
+        run: python3 -m unittest discover -s ops/tests -p test_sync.py -k private_link
+      - name: Check the published AmberLink compatibility metadata
+        run: python3 -m unittest discover -s ops/tests -p test_sync.py -k amberlink_manifest
+      - run: node --test tests/link-release.test.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: candidate-static-site
+          path: dist/client

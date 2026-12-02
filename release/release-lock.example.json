@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "version": "1.8.0",
+  "mode": "verification",
+  "sources": {
+    "launcher": "REPLACE_WITH_REVIEWED_40_HEX_COMMIT",
+    "link": "REPLACE_WITH_REVIEWED_40_HEX_COMMIT",
+    "site": "REPLACE_WITH_REVIEWED_40_HEX_COMMIT"
+  },
+  "androidCertificateSha256": "REPLACE_WITH_INDEPENDENTLY_TRUSTED_PUBLIC_CERTIFICATE_SHA256",
+  "evidence": [],
+  "untested": [
+    "Only record explicitly known acceptance scope; no inferred physical-device coverage."
+  ]
+}

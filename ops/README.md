@@ -53,8 +53,8 @@
 - 资产第一次可信观察即写身份日志；同名替换、asset ID/大小/摘要/更新时间/资产列表变化、撤回为草稿或预发布均报告失败，不覆盖既有文件。已管理版本异常时从 manifest 隐藏（held），原始字节保留。若上游恢复原身份且本地校验通过，可恢复 ready；人为接受替换需要独立审查及备份，不提供“忽略哈希”开关。
 - 下载在私有暂存目录完成，逐文件检查名称、产品、版本、大小与摘要；SHA256SUMS 若存在还必须与 API 摘要一致。传输后重新取完整 Release/asset 列表，再对比身份。整个版本目录经校验、fsync 后原子重命名公开；中断可从 pending 日志识别已完成的公开目录，不接管陌生同名目录。
 - 任一组件失败不阻止其他组件继续；结构化 JSON 日志和私有 status.json 保留失败代码及各组件上次成功时间。定时任务整体返回非零，不能把部分成功记作整体成功。
-- 每产品最近五个**成功同步**版本在活动镜像中保留。当前/上一版页面的引用额外保护，允许超过五个。调度任务只生成清理计划，不自动执行。审阅后显式 `quarantine PLAN_ID` 会重新验证状态、清单、页面引用和有效期，再原子移入私有可恢复隔离区。计划超过 24 小时、状态变化、未知文件或符号链接均拒绝。
-- 隔离会释放公开路径，**不释放磁盘空间**。`restore` 使用原文件、清单和摘要恢复，支持中断后恢复。程序没有永久删除命令；也不清理 GitHub、旧 `/downloads/`、非管理文件或网站回滚目录。若需要真正回收磁盘，先备份到独立存储并验证可恢复性，再就具体永久删除列表另行取得用户确认。不要运行通配递归删除命令。
+- 每产品保留最近五个已验证正式版本，并额外保护当前与回滚页面、同步和索引引用。新增定时策略默认预演，每次输出带恢复校验结果的 JSON 计划。
+- 通过 `cleanup-enable` 一次启用已批准的定时策略。先隔离，至少 24 小时后重新校验引用与真实恢复字节，每轮至多两个版本。`cleanup-disable` 停用，`cleanup-restore PRODUCT VERSION` 恢复并保护版本。首次预演、故障与恢复命令见 [RETENTION.md](RETENTION.md)。
 - 失败暂存、构建请求/结果/工作目录与历史网站也保留以供诊断。它们可能增长；监控容量、定期审阅，确认可从固定 Git 提交/锁文件重建后，将具体列表走单独清理流程。任务宁可报告空间不足，也不冒险删数据。
 
 ## 部署前：先只读核对并保存原始文件
@@ -103,7 +103,7 @@ sudo useradd --system --user-group --no-create-home --shell /usr/sbin/nologin am
 sudo useradd --system --user-group --no-create-home --shell /usr/sbin/nologin amber-build
 sudo useradd --system --user-group --no-create-home --shell /usr/sbin/nologin amber-fetch
 sudo install -d -o root -g root -m 755 /usr/local/lib/amber-sync /etc/amber-sync
-sudo install -o root -g root -m 644 ops/amber_sync.py ops/site_builder.py ops/build_worker.py ops/storage.py ops/network_guard.py ops/registry_proxy.py /usr/local/lib/amber-sync/
+sudo install -o root -g root -m 644 ops/amber_sync.py ops/retention.py ops/site_builder.py ops/build_worker.py ops/storage.py ops/network_guard.py ops/registry_proxy.py /usr/local/lib/amber-sync/
 sudo install -o root -g root -m 644 ops/config.example.json /etc/amber-sync/config.json
 sudo install -d -o amber-sync -g amber-sync -m 711 /srv/amber-sync
 sudo install -d -o amber-sync -g amber-sync -m 700 /srv/amber-sync/private
@@ -206,7 +206,7 @@ sudo -u amber-sync /usr/bin/python3 /usr/local/lib/amber-sync/amber_sync.py --co
 
 `rollback` 先原子持久化 `paused=true` 与 pending 回滚意图（记录 from/to 指针对），再切换 current/previous 整组指针，最后标记 complete。任一边界崩溃后，下次启动在访问 GitHub main 前恢复该事务：旧指针则完成切换，新指针则只完成状态提交，始终保持暂停。无法匹配 from/to 时拒绝继续，不覆盖第三方状态。重复 rollback 是幂等重试；恢复 main 跟踪必须显式 resume-site，它在一次原子状态写中清除回滚事务并取消暂停。保存所有历史静态目录，失败不会覆盖旧版本。旧 hashed assets 随下一版复制，避免切换期间已打开的标签页缺资源；同名不同内容报错。若只发生镜像任务失败，不需要网站回滚。
 
-## 清理与恢复
+## 手动隔离与恢复（已有工具）
 
 ```sh
 sudo -u amber-sync /usr/bin/python3 /usr/local/lib/amber-sync/amber_sync.py --config /etc/amber-sync/config.json plan

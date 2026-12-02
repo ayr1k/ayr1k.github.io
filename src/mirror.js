@@ -1,6 +1,6 @@
 // Public downloads only. Never use this endpoint for launcher auto-updates.
 export const MIRROR_ORIGIN = 'https://amber.ayuki-ayr1k.com';
-const repos = {AMBER: 'ayr1k/amber-launcher', AmberE: 'ayr1k/AmberE'};
+const repos = {AMBER: 'ayr1k/amber-launcher', AmberE: 'ayr1k/AmberE', AmberLink: 'ayr1k/amberLink'};
 
 export function mirrorEntry(index, product, version, name) {
   if (index?.schema !== 1 || !Object.hasOwn(repos, product)) return null;
