@@ -43,6 +43,10 @@ jobs:
       - run: pnpm build
       - run: pnpm test:sites
       - run: pnpm test:mirror
+      - name: Check scoped AmberLink mirror ingestion
+        run: python3 -m unittest discover -s ops/tests -p test_sync.py -k private_link
+      - name: Check the published AmberLink compatibility metadata
+        run: python3 -m unittest discover -s ops/tests -p test_sync.py -k amberlink_manifest
       - run: node --test tests/link-release.test.mjs
       - uses: actions/upload-artifact@v4
         with:
