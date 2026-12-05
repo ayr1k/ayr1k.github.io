@@ -289,16 +289,19 @@ class GitHub:
                 time.sleep(2 ** attempt)
 
 
-WINDOWS_RELEASE_TAG = "v1.8.0-windows"
+LAUNCHER_RELEASE_PLATFORMS = {
+    "v1.8.0-windows": frozenset({"Setup-x64.exe"}),
+    "v1.8.1-windows-linux": frozenset({"Setup-x64.exe", "linux-x64.deb"}),
+}
 
 
-def launcher_windows_release(product, tag):
-    return product in ("AMBER", "AmberE") and tag == WINDOWS_RELEASE_TAG
+def launcher_release_platforms(product, tag):
+    return LAUNCHER_RELEASE_PLATFORMS.get(tag) if product in ("AMBER", "AmberE") else None
 
 
 def release_version(product, tag):
     require(isinstance(tag, str) and tag.startswith("v"), "UNSUPPORTED_STABLE_TAG")
-    version = "1.8.0" if launcher_windows_release(product, tag) else tag[1:]
+    version = tag[1:].split("-", 1)[0] if launcher_release_platforms(product, tag) else tag[1:]
     key(version)
     return version
 
@@ -332,7 +335,7 @@ def release_record(product, release):
         raise SyncError("INVALID_PUBLICATION_TIME") from None
     tag = release.get("tag_name")
     version = release_version(product, tag)
-    windows_only = launcher_windows_release(product, tag)
+    platform_assets = launcher_release_platforms(product, tag)
     prefix = f"{product}-{version}-"
     files, excluded, observed = {}, [], []
     assets = release.get("assets")
@@ -353,8 +356,10 @@ def release_record(product, release):
         installer = suffix in {"Android.apk", "Setup-x64.exe"} if product == "AmberLink" else bool(INSTALLER.fullmatch(suffix))
         provenance = suffix.endswith(".provenance.json") and bool(
             INSTALLER.fullmatch(suffix.removesuffix(".provenance.json")))
-        if windows_only and (installer or provenance):
-            require(suffix in {"Setup-x64.exe", "Setup-x64.exe.provenance.json"}, "NON_WINDOWS_ASSET_IN_WINDOWS_RELEASE")
+        if platform_assets and (installer or provenance):
+            error = ("NON_WINDOWS_ASSET_IN_WINDOWS_RELEASE" if tag == "v1.8.0-windows"
+                     else "UNSUPPORTED_ASSET_IN_QUALIFIED_RELEASE")
+            require(suffix.removesuffix(".provenance.json") in platform_assets, error)
         checksum = name in ("SHA256SUMS", "SHA256SUMS.txt")
         source = name == prefix + "source.zip"
         if not (installer or provenance or checksum or (product == "AmberLink" and name == "compatibility.json")):
@@ -373,6 +378,8 @@ def release_record(product, release):
                        "installer": installer}
     if product == "AmberLink":
         require({prefix+"Setup-x64.exe", prefix+"Android.apk","compatibility.json"}.issubset(files), "INCOMPLETE_LINK_RELEASE")
+    if platform_assets:
+        require(all(prefix + suffix in files for suffix in platform_assets), "INCOMPLETE_QUALIFIED_RELEASE")
     require(any(a["installer"] for a in files.values()), "NO_SUPPORTED_INSTALLERS")
     identity = {"id": release["id"], "tag": release["tag_name"],
                 "published_at": release["published_at"],

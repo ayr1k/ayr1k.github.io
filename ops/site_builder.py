@@ -71,7 +71,10 @@ def source_pins(source):
     pins = {p: ({catalog[p]["version"]} if p in catalog else set()) for p in PRODUCTS}
     for product, entry in catalog.items():
         require(entry["repo"] == PRODUCTS[product], "CATALOG_PRODUCT_MISMATCH")
-        key(entry["version"])
+        for field in ("version", "windowsVersion", "linuxVersion"):
+            if field in entry:
+                key(entry[field])
+                pins[product].add(entry[field])
     # Protect literal historical release links elsewhere in the site as well.
     # Vite-managed UI images/fonts now live under src; they are not UTF-8 source.
     binary_assets = {".woff", ".woff2", ".ttf", ".otf", ".png", ".jpg", ".jpeg",
