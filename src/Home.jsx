@@ -1,6 +1,7 @@
 import React from 'react';
 import {ArrowUpRight,ArrowRight,DownloadSimple,Cube,PuzzlePiece,Database, CaretDown} from '@phosphor-icons/react';
 import { asset } from './assets.js';
+import catalog from './download-catalog.json';
 const highlights=[
  {id:'create',icon:Cube,title:['引导创建','Guided creation'],body:['从你想怎么玩开始。选择合适的版本与加载器，查看推荐方案，再决定安装什么。','Start with how you want to play. Review versions, loaders and recommendations before choosing what to install.']},
  {id:'content',icon:PuzzlePiece,title:['内容管理','Content management'],body:['模组、资源包与光影集中管理。按版本寻找内容，批量启停，让更新井然有序。','Keep mods, resource packs and shaders together. Find compatible files, manage them in batches and stay on top of updates.']},
@@ -24,7 +25,7 @@ export function Home({en}){
     <h1 id="hero-title">{t('你的世界，','Your world.')}<br/>{t('由你掌握。','Your way.')}</h1>
     <p className="hero-description">{t('创建实例、管理模组、定制外观。让每次出发，都更简单。','Create instances, manage mods, make it yours. Get ready for your next adventure.')}</p>
     <div className="hero-actions"><a href="#/download" className="button gold"><DownloadSimple size={21}/>{t('下载 AMBER','Download AMBER')}</a><a className="text-link" href="#/features">{t('探索功能','Explore features')}<ArrowUpRight size={19}/></a></div>
-    <p className="platform-line">Windows 1.7.12 <span>·</span> macOS / Linux 1.7.12 <span>·</span> {t('免费开源','Free & open source')}</p>
+    <p className="platform-line">Windows {catalog.AMBER.windowsVersion??catalog.AMBER.version} <span>·</span> macOS / Linux {catalog.AMBER.version} <span>·</span> {t('免费开源','Free & open source')}</p>
    </div>
    <figure className="hero-product wrap"><img src={asset('launcher-alloy-1.2.1.png')} width="1280" height="840" alt={t('AMBER 的 Alloy 首页：实例启动、游玩日历与新闻模块','AMBER with Alloy: launch controls, play calendar and news')} fetchPriority="high"/><figcaption>{t('AMBER · Alloy 主题','AMBER · Alloy theme')}</figcaption></figure>
   </section>

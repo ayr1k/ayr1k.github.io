@@ -23,7 +23,7 @@ export function LinkPage({en}){
  return <article className="page article link-release"><h1>AmberLink</h1>
  <h2 id="amberlink-setup">{t('安装与配对','Install and pair')}</h2>
  <ol aria-labelledby="amberlink-setup">
-  <li>{t('在 Windows 上运行本页的 x64 安装程序，选择已安装的 AMBER 或 AmberE。1.7.12 需单独运行这个安装程序。只有支持内置安装的后续启动器版本，才可直接从「设置 → AmberLink」开始安装。','On Windows, run the x64 installer from this page and select your installed AMBER or AmberE edition. With 1.7.12, run this installer separately. Later launcher versions that support built-in installation can start it from Settings → AmberLink.')}</li>
+  <li>{t('在 Windows 上运行本页的 x64 安装程序，选择已安装的 AMBER 或 AmberE。1.7.12 需单独运行这个安装程序。Windows x64 启动器 1.8.0 也可以直接从「设置 → AmberLink」开始安装。','On Windows, run the x64 installer from this page and select your installed AMBER or AmberE edition. With 1.7.12, run this installer separately. The Windows x64 1.8.0 launchers can also start installation from Settings → AmberLink.')}</li>
   <li>{t('安装后打开刚选的启动器。1.7.12 此时才会显示「设置 → AmberLink」。进入该页，点「配对手机」，生成一次性二维码或配对链接。','After installation, open the edition you chose. In 1.7.12, Settings → AmberLink appears after installation. Open it and choose Pair phone to generate a one-time QR code or pairing link.')}</li>
   <li>{t('在与电脑同一局域网的手机上安装 Android APK，打开 AmberLink 的「连接电脑」，扫码或输入一次性配对链接。','On a phone connected to the same local network, install the Android APK. In AmberLink, open Connect to computer (连接电脑) and scan the QR code or enter the one-time pairing link.')}</li>
  </ol>
