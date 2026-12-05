@@ -1,4 +1,4 @@
 {
-  "AMBER": {"repo": "ayr1k/amber-launcher", "version": "1.7.12"},
-  "AmberE": {"repo": "ayr1k/AmberE", "version": "1.7.12"}
+  "AMBER": {"repo": "ayr1k/amber-launcher", "version": "1.7.12", "windowsVersion": "1.8.0", "windowsTag": "v1.8.0-windows"},
+  "AmberE": {"repo": "ayr1k/AmberE", "version": "1.7.12", "windowsVersion": "1.8.0", "windowsTag": "v1.8.0-windows"}
 }
