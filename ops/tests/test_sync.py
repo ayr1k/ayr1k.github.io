@@ -471,10 +471,10 @@ class ValidationTests(unittest.TestCase):
     def test_duplicate_or_nonstandard_stable_tags_refused(self):
         release, _ = fixture()
         with self.assertRaises(sync.SyncError):
-            sync.select_releases([release, release])
+            sync.select_releases("AMBER", [release, release])
         release["tag_name"] = "v1.7.4-rc1"
         with self.assertRaises(sync.SyncError):
-            sync.select_releases([release])
+            sync.select_releases("AMBER", [release])
 
     def test_api_compare_path_and_traversal_guard(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -723,6 +723,34 @@ class DeploymentTests(unittest.TestCase):
         self.create_site("b" * 40, "1.0.2")
         self.assertEqual(self.engine.plan()["candidates"], [])
 
+
+class WindowsReleaseTests(unittest.TestCase):
+    def test_exact_alias_for_both_launchers_with_numeric_mirror_version(self):
+        for product in ("AMBER", "AmberE"):
+            with self.subTest(product=product):
+                legacy, _ = fixture(product, "1.7.12")
+                release, _ = fixture(product, "1.8.0")
+                release["tag_name"] = "v1.8.0-windows"
+                for row in release["assets"]:
+                    row["browser_download_url"] = row["browser_download_url"].replace(
+                        "/v1.8.0/", "/v1.8.0-windows/"
+                    )
+                with self.assertRaisesRegex(sync.SyncError, "NON_WINDOWS_ASSET_IN_WINDOWS_RELEASE"):
+                    sync.release_record(product, release)
+                release["assets"] = [a for a in release["assets"] if a["name"].endswith("-Setup-x64.exe")]
+                self.assertEqual(list(sync.select_releases(product, [legacy, release])), ["1.8.0", "1.7.12"])
+                record = sync.release_record(product, release)
+                self.assertEqual(record["version"], "1.8.0")
+                self.assertEqual(record["identity"]["tag"], "v1.8.0-windows")
+                self.assertIn("/v1.8.0-windows/", next(iter(record["files"].values()))["url"])
+                with self.assertRaisesRegex(sync.SyncError, "DUPLICATE_RELEASE_VERSION"):
+                    other, _ = fixture(product, "1.8.0")
+                    sync.select_releases(product, [release, other])
+                for wrong in ("v1.8.1-windows", "v1.8.0-linux"):
+                    with self.assertRaises(sync.SyncError):
+                        sync.select_releases(product, [{**release, "tag_name": wrong}])
+                with self.assertRaises(sync.SyncError):
+                    sync.select_releases("AmberLink", [release])
 
 if __name__ == "__main__":
     unittest.main()
