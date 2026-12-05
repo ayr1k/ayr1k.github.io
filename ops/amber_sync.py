@@ -289,17 +289,28 @@ class GitHub:
                 time.sleep(2 ** attempt)
 
 
-def select_releases(releases):
+WINDOWS_RELEASE_TAG = "v1.8.0-windows"
+
+
+def launcher_windows_release(product, tag):
+    return product in ("AMBER", "AmberE") and tag == WINDOWS_RELEASE_TAG
+
+
+def release_version(product, tag):
+    require(isinstance(tag, str) and tag.startswith("v"), "UNSUPPORTED_STABLE_TAG")
+    version = "1.8.0" if launcher_windows_release(product, tag) else tag[1:]
+    key(version)
+    return version
+
+
+def select_releases(product, releases):
     result = {}
     for release in releases:
         require(type(release.get("draft")) is bool and type(release.get("prerelease")) is bool,
                 "INVALID_RELEASE_FLAGS")
         if release["draft"] or release["prerelease"]:
             continue
-        tag = release.get("tag_name", "")
-        require(isinstance(tag, str) and tag.startswith("v"), "UNSUPPORTED_STABLE_TAG")
-        version = tag[1:]
-        key(version)
+        version = release_version(product, release.get("tag_name"))
         require(version not in result, "DUPLICATE_RELEASE_VERSION")
         require(type(release.get("id")) is int and release["id"] > 0 and
                 release.get("published_at"), "INVALID_RELEASE_IDENTITY")
@@ -319,8 +330,9 @@ def release_record(product, release):
         datetime.fromisoformat(published)
     except ValueError:
         raise SyncError("INVALID_PUBLICATION_TIME") from None
-    version = release["tag_name"][1:]
-    key(version)
+    tag = release.get("tag_name")
+    version = release_version(product, tag)
+    windows_only = launcher_windows_release(product, tag)
     prefix = f"{product}-{version}-"
     files, excluded, observed = {}, [], []
     assets = release.get("assets")
@@ -341,6 +353,8 @@ def release_record(product, release):
         installer = suffix in {"Android.apk", "Setup-x64.exe"} if product == "AmberLink" else bool(INSTALLER.fullmatch(suffix))
         provenance = suffix.endswith(".provenance.json") and bool(
             INSTALLER.fullmatch(suffix.removesuffix(".provenance.json")))
+        if windows_only and (installer or provenance):
+            require(suffix in {"Setup-x64.exe", "Setup-x64.exe.provenance.json"}, "NON_WINDOWS_ASSET_IN_WINDOWS_RELEASE")
         checksum = name in ("SHA256SUMS", "SHA256SUMS.txt")
         source = name == prefix + "source.zip"
         if not (installer or provenance or checksum or (product == "AmberLink" and name == "compatibility.json")):
@@ -353,7 +367,7 @@ def release_record(product, release):
         size = asset.get("size")
         require(type(size) is int and 0 < size <= 4 * 1024 ** 3 and
                 asset.get("state") == "uploaded", "INVALID_ASSET_SIZE_OR_STATE")
-        url = f"https://github.com/{repo}/releases/download/v{version}/{name}"
+        url = f"https://github.com/{repo}/releases/download/{tag}/{name}"
         require(asset.get("browser_download_url") == url, "ASSET_REPO_VERSION_MISMATCH")
         files[name] = {"id": asset_id, "size": size, "sha256": sha[7:], "url": url,
                        "installer": installer}
@@ -598,7 +612,7 @@ class Engine:
         return "published"
 
     def sync_product(self, product):
-        releases = select_releases(self.api.releases(PRODUCTS[product]))
+        releases = select_releases(product, self.api.releases(PRODUCTS[product]))
         if product == "AmberLink" and self.private_link_versions is not None:
             releases = {version: release for version, release in releases.items()
                         if version in self.private_link_versions}
@@ -638,7 +652,7 @@ class Engine:
                 # Enumerate the asset endpoint; do not assume an embedded array
                 # in a collection response is complete.
                 full = self.api.inspect(PRODUCTS[product], release)
-                require(full.get("id") == release["id"] and full.get("tag_name") == "v" + version,
+                require(full.get("id") == release["id"] and full.get("tag_name") == release["tag_name"],
                         "RELEASE_CHANGED_DURING_INSPECTION")
                 release = full
                 if deferred:
