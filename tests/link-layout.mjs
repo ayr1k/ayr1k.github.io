@@ -27,11 +27,11 @@ try{
   const steps=await instructions.getByRole('listitem').allTextContents();
   assert.equal(steps.length,3);
   if(language==='en'){
-   assert.match(steps[0],/run the x64 installer.*1\.7\.12.*Later launcher versions.*built-in installation.*Settings → AmberLink/);
+   assert.match(steps[0],/run the x64 installer.*1\.7\.12.*Windows x64 1\.8\.0.*Settings → AmberLink/);
    assert.match(steps[1],/1\.7\.12.*Settings → AmberLink appears after installation.*Pair phone/);
    assert.match(steps[2],/same local network.*Android APK.*scan the QR code or enter the one-time pairing link/);
   }else{
-   assert.match(steps[0],/运行本页的 x64 安装程序.*1\.7\.12.*单独运行.*支持内置安装的后续启动器版本/);
+   assert.match(steps[0],/运行本页的 x64 安装程序.*1\.7\.12.*单独运行.*Windows x64 启动器 1\.8\.0.*设置 → AmberLink/);
    assert.match(steps[1],/安装后打开.*1\.7\.12 此时才会显示「设置 → AmberLink」.*配对手机/);
    assert.match(steps[2],/同一局域网.*Android APK.*连接电脑.*扫码或输入一次性配对链接/);
   }
@@ -53,10 +53,12 @@ try{
   await page.goto('https://'+host+'/#/sdk/2.0');await page.locator('.link-release a').first().waitFor();await page.getByText(/SDK 1\.1/).waitFor();await capture('sdk');await page.locator('.link-release a').first().click();await page.getByText(/bulk.bin/).first().waitFor();
   for(const [product,repo,query] of [['AMBER','ayr1k/amber-launcher',''],['AmberE','ayr1k/AmberE','?product=ambere']]){
    await page.goto('https://'+host+'/#/download'+query);
-   await page.locator('.download-main h2').getByText('1.7.12',{exact:true}).waitFor();
+   await page.locator('[data-platform="windows"] h3').getByText('1.8.0',{exact:true}).waitFor();
    const names=await page.locator('.platform-actions a').evaluateAll(links=>links.map(link=>link.href));
    assert.equal(names.length,5);
-   assert.ok(names.every(url=>url.startsWith('https://github.com/'+repo+'/releases/download/v1.7.12/'+product+'-')));
+   const releaseRoot='https://github.com/'+repo+'/releases/download/';
+   assert.equal(names.filter(url=>url===releaseRoot+'v1.8.0-windows/'+product+'-1.8.0-Setup-x64.exe').length,1);
+   assert.equal(names.filter(url=>url.startsWith(releaseRoot+'v1.7.12/'+product+'-1.7.12-')).length,4);
    const link=page.getByRole('link',{name:language==='en'?'Download AmberLink':'AmberLink 下载',exact:true});
    assert.equal(await link.getAttribute('href'),'#/amberlink');
    await link.click();
