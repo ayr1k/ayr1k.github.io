@@ -53,12 +53,13 @@ try{
   await page.goto('https://'+host+'/#/sdk/2.0');await page.locator('.link-release a').first().waitFor();await page.getByText(/SDK 1\.1/).waitFor();await capture('sdk');await page.locator('.link-release a').first().click();await page.getByText(/bulk.bin/).first().waitFor();
   for(const [product,repo,query] of [['AMBER','ayr1k/amber-launcher',''],['AmberE','ayr1k/AmberE','?product=ambere']]){
    await page.goto('https://'+host+'/#/download'+query);
-   await page.locator('[data-platform="windows"] h3').getByText('1.8.0',{exact:true}).waitFor();
+   await page.locator('[data-platform="windows"] h3').getByText('1.8.1',{exact:true}).waitFor();
    const names=await page.locator('.platform-actions a').evaluateAll(links=>links.map(link=>link.href));
    assert.equal(names.length,5);
    const releaseRoot='https://github.com/'+repo+'/releases/download/';
-   assert.equal(names.filter(url=>url===releaseRoot+'v1.8.0-windows/'+product+'-1.8.0-Setup-x64.exe').length,1);
-   assert.equal(names.filter(url=>url.startsWith(releaseRoot+'v1.7.12/'+product+'-1.7.12-')).length,4);
+   assert.equal(names.filter(url=>url===releaseRoot+'v1.8.1-windows-linux/'+product+'-1.8.1-Setup-x64.exe').length,1);
+   assert.equal(names.filter(url=>url===releaseRoot+'v1.8.1-windows-linux/'+product+'-1.8.1-linux-x64.deb').length,1);
+   assert.equal(names.filter(url=>url.startsWith(releaseRoot+'v1.7.12/'+product+'-1.7.12-')).length,3);
    const link=page.getByRole('link',{name:language==='en'?'Download AmberLink':'AmberLink 下载',exact:true});
    assert.equal(await link.getAttribute('href'),'#/amberlink');
    await link.click();

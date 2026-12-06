@@ -21,11 +21,12 @@ await new Promise(done => server.listen(0, '127.0.0.1', done));
 const base = `http://127.0.0.1:${server.address().port}`;
 const browser = await chromium.launch({headless:true,executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE||undefined});
 const suffixes = ['Setup-x64.exe','mac-x64.zip','mac-arm64.zip','linux-x64.deb','freebsd-x64-experimental.tar.gz'];
+const isCurrent = suffix => ['Setup-x64.exe','linux-x64.deb'].includes(suffix);
 const index = {schema:1,products:{}};
 for (const [product, repo] of [['AMBER','ayr1k/amber-launcher'],['AmberE','ayr1k/AmberE']]) {
   index.products[product] = {repo,versions:{}};
-  for (const version of ['1.7.12','1.8.0']) {
-    index.products[product].versions[version] = {files:Object.fromEntries((version==='1.8.0'?[suffixes[0]]:suffixes).map(suffix => {
+  for (const version of ['1.7.12','1.8.1']) {
+    index.products[product].versions[version] = {files:Object.fromEntries(suffixes.filter(suffix=>isCurrent(suffix)===(version==='1.8.1')).map(suffix => {
       const name = `${product}-${version}-${suffix}`;
       return [name,{size:123,sha256:'a'.repeat(64),path:`/mirror/v1/${product.toLowerCase()}/${version}/${name}`}];
     }))};
@@ -46,14 +47,14 @@ try {
     const links=await page.locator('.platform-actions a').evaluateAll(nodes=>nodes.map(a=>a.href));
     assert.equal(links.length,10);
     for(const suffix of suffixes){
-      const windows=suffix==='Setup-x64.exe', version=windows?'1.8.0':'1.7.12', tag=windows?'v1.8.0-windows':'v1.7.12';
+      const current=isCurrent(suffix), version=current?'1.8.1':'1.7.12', tag=current?'v1.8.1-windows-linux':'v1.7.12';
       const name=`${product}-${version}-${suffix}`;
       assert.ok(links.some(url=>url===`https://github.com/${index.products[product].repo}/releases/download/${tag}/${name}`));
       assert.ok(links.some(url=>url===`https://amber.ayuki-ayr1k.com/mirror/v1/${product.toLowerCase()}/${version}/${name}`));
       assertions+=2;
     }
-    assert.equal(await page.locator('[data-platform="windows"] h3 small').innerText(),'1.8.0');
-    assert.deepEqual(await page.locator('.platform-download:not([data-platform="windows"]) h3 small').allTextContents(),['1.7.12','1.7.12','1.7.12']);
+    assert.equal(await page.locator('[data-platform="windows"] h3 small').innerText(),'1.8.1');
+    assert.deepEqual(await page.locator('.platform-download:not([data-platform="windows"]) h3 small').allTextContents(),['1.7.12','1.8.1','1.7.12']);
     assert.equal(await page.locator('.platform-download').count(),4);
     assert.equal(await page.locator('html').getAttribute('lang'),lang==='en'?'en':'zh-CN');
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
@@ -74,7 +75,7 @@ try {
     await page.goto(base+'/#/download');
     await page.waitForLoadState('networkidle');
     assert.equal(await page.locator('.platform-actions a[href^="https://github.com/"]').count(),5);
-    assert.equal(await page.locator('.mirror-download').count(),{'api-failure':0,'missing-mirror':0,'different-version':1,'partial-platforms':4}[scenario]);
+    assert.equal(await page.locator('.mirror-download').count(),{'api-failure':0,'missing-mirror':0,'different-version':2,'partial-platforms':4}[scenario]);
     await context.close(); assertions+=2;
   }
   console.log(`Browser download checks passed: ${assertions} assertions; both products/languages, desktop/mobile, unavailable and partial mirrors.`);
