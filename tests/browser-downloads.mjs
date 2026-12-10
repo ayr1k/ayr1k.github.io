@@ -59,7 +59,8 @@ try {
     assert.equal(await page.locator('html').getAttribute('lang'),lang==='en'?'en':'zh-CN');
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
     assert.deepEqual(errors,[]);
-    await context.close(); assertions+=5;
+    assert.equal(await page.locator('.download-links a').filter({hasText:lang==='en'?'Platform setup':'平台安装说明'}).getAttribute('href'),'https://github.com/'+index.products[product].repo+'/blob/v1.8.2-windows-linux/prototype/PLATFORMS-1.3.5.md');
+    await context.close(); assertions+=6;
   }
   for(const scenario of ['api-failure','missing-mirror','different-version','partial-platforms']){
     const context=await browser.newContext(); const page=await context.newPage();
