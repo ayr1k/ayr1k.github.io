@@ -753,29 +753,31 @@ class WindowsReleaseTests(unittest.TestCase):
                     sync.select_releases("AmberLink", [release])
 
     def test_windows_linux_alias_requires_both_packages_for_each_launcher(self):
-        for product in ("AMBER", "AmberE"):
-            with self.subTest(product=product):
-                release, _ = fixture(product, "1.8.1")
-                release["tag_name"] = "v1.8.1-windows-linux"
-                for row in release["assets"]:
-                    row["browser_download_url"] = row["browser_download_url"].replace(
-                        "/v1.8.1/", "/v1.8.1-windows-linux/"
-                    )
-                with self.assertRaisesRegex(sync.SyncError, "UNSUPPORTED_ASSET_IN_QUALIFIED_RELEASE"):
-                    sync.release_record(product, release)
-                release["assets"] = [
-                    asset for asset in release["assets"]
-                    if asset["name"].endswith(("-Setup-x64.exe", "-linux-x64.deb"))
-                ]
-                record = sync.release_record(product, release)
-                self.assertEqual(record["version"], "1.8.1")
-                self.assertEqual(record["identity"]["tag"], "v1.8.1-windows-linux")
-                self.assertEqual({name for name, asset in record["files"].items() if asset["installer"]},
-                                 {f"{product}-1.8.1-Setup-x64.exe", f"{product}-1.8.1-linux-x64.deb"})
-                with self.assertRaisesRegex(sync.SyncError, "INCOMPLETE_QUALIFIED_RELEASE"):
-                    sync.release_record(product, {**release, "assets": release["assets"][:1]})
-                with self.assertRaises(sync.SyncError):
-                    sync.release_version("AmberLink", release["tag_name"])
+        for version in ("1.8.1", "1.8.2"):
+            tag = f"v{version}-windows-linux"
+            for product in ("AMBER", "AmberE"):
+                with self.subTest(product=product):
+                    release, _ = fixture(product, version)
+                    release["tag_name"] = tag
+                    for row in release["assets"]:
+                        row["browser_download_url"] = row["browser_download_url"].replace(
+                            f"/v{version}/", f"/{tag}/"
+                        )
+                    with self.assertRaisesRegex(sync.SyncError, "UNSUPPORTED_ASSET_IN_QUALIFIED_RELEASE"):
+                        sync.release_record(product, release)
+                    release["assets"] = [
+                        asset for asset in release["assets"]
+                        if asset["name"].endswith(("-Setup-x64.exe", "-linux-x64.deb"))
+                    ]
+                    record = sync.release_record(product, release)
+                    self.assertEqual(record["version"], version)
+                    self.assertEqual(record["identity"]["tag"], tag)
+                    self.assertEqual({name for name, asset in record["files"].items() if asset["installer"]},
+                                     {f"{product}-{version}-Setup-x64.exe", f"{product}-{version}-linux-x64.deb"})
+                    with self.assertRaisesRegex(sync.SyncError, "INCOMPLETE_QUALIFIED_RELEASE"):
+                        sync.release_record(product, {**release, "assets": release["assets"][:1]})
+                    with self.assertRaises(sync.SyncError):
+                        sync.release_version("AmberLink", release["tag_name"])
 
 
 if __name__ == "__main__":
