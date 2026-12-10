@@ -1,4 +1,4 @@
 {
-  "AMBER": {"repo": "ayr1k/amber-launcher", "version": "1.7.12", "windowsVersion": "1.8.1", "linuxVersion": "1.8.1", "platformReleaseTag": "v1.8.1-windows-linux"},
-  "AmberE": {"repo": "ayr1k/AmberE", "version": "1.7.12", "windowsVersion": "1.8.1", "linuxVersion": "1.8.1", "platformReleaseTag": "v1.8.1-windows-linux"}
+  "AMBER": {"repo": "ayr1k/amber-launcher", "version": "1.7.12", "windowsVersion": "1.8.2", "linuxVersion": "1.8.2", "platformReleaseTag": "v1.8.2-windows-linux"},
+  "AmberE": {"repo": "ayr1k/AmberE", "version": "1.7.12", "windowsVersion": "1.8.2", "linuxVersion": "1.8.2", "platformReleaseTag": "v1.8.2-windows-linux"}
 }

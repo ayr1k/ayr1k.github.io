@@ -63,7 +63,7 @@ export function DownloadPage({en,product}) {
   <div className="install-notes"><h3>{t('安装与升级','Installing and upgrading')}</h3><ul>
    <li>{t('升级前保存并停止服务端、关闭游戏与启动器，并备份重要存档。','Save and stop servers, close games and the launcher, and back up important worlds before upgrading.')}</li>
    <li>{t('全部包未签名；请核对 GitHub Releases 来源和 SHA-256。macOS 包也未公证。','All packages are unsigned. Verify the GitHub Releases source and SHA-256. macOS packages are also not notarized.')}</li>
-   <li>{t('旧版迁移到 1.8.1 时，请从此页下载同版别安装包。Windows 运行 EXE，Linux 用软件包管理器安装 DEB。','To move from an older version to 1.8.1, download the package for your edition. Run the EXE on Windows or install the DEB with your Linux package manager.')}</li>
+   <li>{t('Windows 和 Linux 用户可从 1.8.1 的「关于 → 检查更新」升级。更早版本请从此页下载同版别安装包。Windows 运行 EXE，Linux 用软件包管理器安装 DEB。','On Windows and Linux, update from 1.8.1 through About → Check for updates. For earlier versions, download the package for your edition here. Run the EXE on Windows or install the DEB with your Linux package manager.')}</li>
    <li>{t('AMBER 和 AmberE 使用独立的数据目录。账号加密记录不能直接跨系统迁移，请在新系统重新登录。','AMBER and AmberE use separate data directories. Encrypted account stores are not portable across operating systems; sign in again on the new system.')}</li>
   </ul></div>
   <a className="text-link" href={repo+'/releases'}>{t('查看历史版本','Browse previous releases')}<ArrowUpRight size={18}/></a>
