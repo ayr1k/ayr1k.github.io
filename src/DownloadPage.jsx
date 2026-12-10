@@ -58,7 +58,7 @@ export function DownloadPage({en,product}) {
    })}
   </div>
   <div className="download-links">
-   {[...Array.from(new Set([windowsVersion,linuxVersion,version])).flatMap(v=>[[t(`${v} 发布说明`,`${v} release notes`),release(v)],[t(`${v} 完整源码`,`${v} full source`),file(v,`${product}-${v}-source.zip`)],[`${v} SHA-256`,file(v,'SHA256SUMS.txt')]]),[t('平台安装说明','Platform setup'),repo+`/blob/v${version}/prototype/PLATFORMS-1.3.5.md`]].map(([label,url])=><a key={label} href={url} target="_blank" rel="noreferrer">{label}<ArrowUpRight size={18}/></a>)}
+   {[...Array.from(new Set([windowsVersion,linuxVersion,version])).flatMap(v=>[[t(`${v} 发布说明`,`${v} release notes`),release(v)],[t(`${v} 完整源码`,`${v} full source`),file(v,`${product}-${v}-source.zip`)],[`${v} SHA-256`,file(v,'SHA256SUMS.txt')]]),[t('平台安装说明','Platform setup'),repo+`/blob/${tag(windowsVersion)}/prototype/PLATFORMS-1.3.5.md`]].map(([label,url])=><a key={label} href={url} target="_blank" rel="noreferrer">{label}<ArrowUpRight size={18}/></a>)}
   </div>
   <div className="install-notes"><h3>{t('安装与升级','Installing and upgrading')}</h3><ul>
    <li>{t('升级前保存并停止服务端、关闭游戏与启动器，并备份重要存档。','Save and stop servers, close games and the launcher, and back up important worlds before upgrading.')}</li>
