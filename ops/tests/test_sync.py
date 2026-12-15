@@ -753,7 +753,7 @@ class WindowsReleaseTests(unittest.TestCase):
                     sync.select_releases("AmberLink", [release])
 
     def test_windows_linux_alias_requires_both_packages_for_each_launcher(self):
-        for version in ("1.8.1", "1.8.2"):
+        for version in ("1.8.1", "1.8.2", "1.8.3"):
             tag = f"v{version}-windows-linux"
             for product in ("AMBER", "AmberE"):
                 with self.subTest(product=product):

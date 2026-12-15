@@ -293,6 +293,7 @@ LAUNCHER_RELEASE_PLATFORMS = {
     "v1.8.0-windows": frozenset({"Setup-x64.exe"}),
     "v1.8.1-windows-linux": frozenset({"Setup-x64.exe", "linux-x64.deb"}),
     "v1.8.2-windows-linux": frozenset({"Setup-x64.exe", "linux-x64.deb"}),
+    "v1.8.3-windows-linux": frozenset({"Setup-x64.exe", "linux-x64.deb"}),
 }
 
 

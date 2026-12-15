@@ -25,8 +25,8 @@ const isCurrent = suffix => ['Setup-x64.exe','linux-x64.deb'].includes(suffix);
 const index = {schema:1,products:{}};
 for (const [product, repo] of [['AMBER','ayr1k/amber-launcher'],['AmberE','ayr1k/AmberE']]) {
   index.products[product] = {repo,versions:{}};
-  for (const version of ['1.7.12','1.8.2']) {
-    index.products[product].versions[version] = {files:Object.fromEntries(suffixes.filter(suffix=>isCurrent(suffix)===(version==='1.8.2')).map(suffix => {
+  for (const version of ['1.7.12','1.8.3']) {
+    index.products[product].versions[version] = {files:Object.fromEntries(suffixes.filter(suffix=>isCurrent(suffix)===(version==='1.8.3')).map(suffix => {
       const name = `${product}-${version}-${suffix}`;
       return [name,{size:123,sha256:'a'.repeat(64),path:`/mirror/v1/${product.toLowerCase()}/${version}/${name}`}];
     }))};
@@ -47,19 +47,19 @@ try {
     const links=await page.locator('.platform-actions a').evaluateAll(nodes=>nodes.map(a=>a.href));
     assert.equal(links.length,10);
     for(const suffix of suffixes){
-      const current=isCurrent(suffix), version=current?'1.8.2':'1.7.12', tag=current?'v1.8.2-windows-linux':'v1.7.12';
+      const current=isCurrent(suffix), version=current?'1.8.3':'1.7.12', tag=current?'v1.8.3-windows-linux':'v1.7.12';
       const name=`${product}-${version}-${suffix}`;
       assert.ok(links.some(url=>url===`https://github.com/${index.products[product].repo}/releases/download/${tag}/${name}`));
       assert.ok(links.some(url=>url===`https://amber.ayuki-ayr1k.com/mirror/v1/${product.toLowerCase()}/${version}/${name}`));
       assertions+=2;
     }
-    assert.equal(await page.locator('[data-platform="windows"] h3 small').innerText(),'1.8.2');
-    assert.deepEqual(await page.locator('.platform-download:not([data-platform="windows"]) h3 small').allTextContents(),['1.7.12','1.8.2','1.7.12']);
+    assert.equal(await page.locator('[data-platform="windows"] h3 small').innerText(),'1.8.3');
+    assert.deepEqual(await page.locator('.platform-download:not([data-platform="windows"]) h3 small').allTextContents(),['1.7.12','1.8.3','1.7.12']);
     assert.equal(await page.locator('.platform-download').count(),4);
     assert.equal(await page.locator('html').getAttribute('lang'),lang==='en'?'en':'zh-CN');
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
     assert.deepEqual(errors,[]);
-    assert.equal(await page.locator('.download-links a').filter({hasText:lang==='en'?'Platform setup':'平台安装说明'}).getAttribute('href'),'https://github.com/'+index.products[product].repo+'/blob/v1.8.2-windows-linux/prototype/PLATFORMS-1.3.5.md');
+    assert.equal(await page.locator('.download-links a').filter({hasText:lang==='en'?'Platform setup':'平台安装说明'}).getAttribute('href'),'https://github.com/'+index.products[product].repo+'/blob/v1.8.3-windows-linux/prototype/PLATFORMS-1.3.5.md');
     await context.close(); assertions+=6;
   }
   for(const scenario of ['api-failure','missing-mirror','different-version','partial-platforms']){
